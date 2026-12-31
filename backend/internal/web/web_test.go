@@ -89,12 +89,12 @@ func TestSecondCourse(t *testing.T) {
 
 	// В украинском курсе тоже есть s0 и s0_01, но он не сдвинулся.
 	uk := call[homeView](c, "GET", "/uk-ru/home", "")
-	if uk.Due != 0 || uk.Scenes[0].Started || uk.Scenes[0].Line != 1 {
+	if uk.Due != 0 || uk.Scenes[0].Started || uk.Scenes[0].Line != 1 || uk.Scenes[0].Image != "train" {
 		t.Errorf("прогресс смешался: %+v", uk)
 	}
 
 	r := call[reviewView](c, "GET", "/en-ru/review", "")
-	if r.Left != 1 || r.Card == nil || r.Card.Word != "bread" {
+	if r.Left != 1 || r.Card == nil || r.Card.Word != "bread" || r.Card.Image != "shop" {
 		t.Fatalf("повторение: %+v", r)
 	}
 	if v := call[answerView](c, "POST", "/en-ru/review/answer", answer("bread", "Bread")); v.Verdict != "correct" {
@@ -421,7 +421,7 @@ func TestLineStages(t *testing.T) {
 			t.Fatalf("на главной к повторению %d", h.Due)
 		}
 		l := call[reviewView](c, "GET", "/en-ru/review", "").Line
-		if l == nil || l.Stage != stage || l.Task != task || l.Situation != situation || l.NPC == "" {
+		if l == nil || l.Stage != stage || l.Task != task || l.Situation != situation || l.NPC == "" || l.Image != "shop" {
 			t.Fatalf("ждали %s, получили %+v", stage, l)
 		}
 	}

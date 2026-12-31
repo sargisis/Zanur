@@ -1,4 +1,4 @@
-import { getHome, type Course, type HomeScene } from './api'
+import { getHome, picture, type Course, type HomeScene } from './api'
 import Problem from './Problem'
 import { useLoad } from './useLoad'
 
@@ -10,30 +10,45 @@ export default function Home({ course, onScene, onReview }: Props) {
   if (error) return <Problem text={error} onRetry={reload} />
   if (!home) return null
 
+  // Первая непройденная сцена большая, остальные ниже строками.
   const current = home.scenes.find((s) => !s.finished)
 
   return (
     <main>
       <header className="row">
         <h1 className="logo">Zanur</h1>
-        <span className="muted">{course.name}</span>
+        <strong className="course">{course.name}</strong>
       </header>
 
-      {home.due > 0 && (
-        <section className="card row accent">
-          <strong>К повторению: {home.due}</strong>
-          <button onClick={onReview}>Повторить</button>
+      {current && (
+        <section className="card">
+          <img className="cover" src={picture(course.id, current.image)} alt="" />
+          <div className="card-text">
+            <h2>{current.title}</h2>
+            <p className="muted small">{status(current)}</p>
+            <button onClick={() => onScene(current.id)}>{current.started ? 'Продолжить' : 'Начать'}</button>
+          </div>
         </section>
       )}
 
-      {home.scenes.map((s) => (
-        <section className="card" key={s.id}>
-          <h2>{s.title}</h2>
-          <p className={s.finished ? 'done' : 'muted'}>{status(s)}</p>
-          <button className={s === current ? '' : 'secondary'} onClick={() => onScene(s.id)}>
-            {s.finished ? 'Открыть' : s.started ? 'Продолжить' : 'Начать'}
-          </button>
+      {home.due > 0 && (
+        <section className="review-card row">
+          <div>
+            <strong>К повторению: {home.due}</strong>
+            <p className="muted small">Слова и фразы из сцен</p>
+          </div>
+          <button className="link" onClick={onReview}>Повторить</button>
         </section>
+      )}
+
+      {home.scenes.filter((s) => s !== current).map((s) => (
+        <button className="scene-row" key={s.id} onClick={() => onScene(s.id)}>
+          <span className="thumb"><img src={picture(course.id, s.image)} alt="" /></span>
+          <span>
+            <span className="scene-name">{s.title}</span>
+            <span className={s.finished ? 'done small' : 'muted small'}>{status(s)}</span>
+          </span>
+        </button>
       ))}
     </main>
   )

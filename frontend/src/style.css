@@ -1,3 +1,9 @@
+/* Шрифты лежат у нас, чтобы сайт не обращался к Google. Лицензия обоих - SIL Open Font License. */
+@font-face { font-family: Onest; font-weight: 400 700; font-display: swap; src: url(/fonts/onest-cyrillic.woff2) format('woff2'); unicode-range: U+0301, U+0400-045F, U+0490-0491, U+04B0-04B1, U+2116; }
+@font-face { font-family: Onest; font-weight: 400 700; font-display: swap; src: url(/fonts/onest-latin.woff2) format('woff2'); unicode-range: U+0000-00FF, U+02BB-02BC, U+2000-206F; }
+@font-face { font-family: Oswald; font-weight: 400 700; font-display: swap; src: url(/fonts/oswald-cyrillic.woff2) format('woff2'); unicode-range: U+0301, U+0400-045F, U+0490-0491, U+04B0-04B1, U+2116; }
+@font-face { font-family: Oswald; font-weight: 400 700; font-display: swap; src: url(/fonts/oswald-latin.woff2) format('woff2'); unicode-range: U+0000-00FF, U+02BB-02BC, U+2000-206F; }
+
 :root {
   --bg: #eef1f9;
   --surface: #ffffff;
@@ -18,49 +24,40 @@ body {
   margin: 0;
   background: var(--bg);
   color: var(--ink);
-  font: 17px/1.45 system-ui, 'Segoe UI', sans-serif;
+  font: 17px/1.4 Onest, system-ui, sans-serif;
 }
 
+/* Экран - колонка высотой не меньше окна: кнопки (.actions) прижаты к низу, под большой палец. */
 main {
   max-width: 520px;
+  min-height: 100dvh;
   margin: 0 auto;
-  padding: 20px;
-  display: grid;
+  padding: 24px 20px;
+  display: flex;
+  flex-direction: column;
   gap: 16px;
 }
+main.with-bar { padding-top: 0; }
 
 h1, h2, h3, p { margin: 0; overflow-wrap: anywhere; }
-h1 { font-size: 30px; line-height: 1.2; }
-h2 { font-size: 22px; }
-h3 { font-size: 19px; }
+h1, h2, h3, .scene-name { font-family: Oswald, 'Arial Narrow', sans-serif; font-weight: 500; line-height: 1.2; }
+h1 { font-size: 36px; }
+h2, h3, .scene-name { font-size: 26px; }
+.big { font-size: 50px; font-weight: 600; }
+strong { font-weight: 600; }
 
-.logo { color: var(--accent); }
+.logo { color: var(--accent); font-weight: 600; }
+.course { color: var(--accent); }
 .muted { color: var(--muted); }
 .done { color: var(--good); }
-.npc { font-size: 22px; font-weight: 600; }
+.small { font-size: 15px; }
+.npc { font-size: 22px; font-weight: 600; line-height: 1.35; }
 
 .row { display: flex; align-items: center; justify-content: space-between; gap: 16px; }
 
-.card { background: var(--surface); border-radius: 20px; padding: 16px 20px; }
-.card:not(.row) { display: grid; gap: 6px; }
-.card.accent { background: var(--accent-light); }
-
-summary { color: var(--accent); font-weight: 600; cursor: pointer; padding: 6px 0; }
-
-form, .stack { display: grid; gap: 12px; }
-
-input {
-  width: 100%;
-  padding: 14px 16px;
-  font: inherit;
-  color: inherit;
-  background: var(--surface);
-  border: 2px solid var(--line);
-  border-radius: 14px;
-}
-
+/* Кнопки и ссылки */
 button {
-  min-height: 48px;
+  min-height: 52px;
   padding: 10px 20px;
   font: inherit;
   font-weight: 600;
@@ -71,36 +68,124 @@ button {
   cursor: pointer;
 }
 button:disabled { opacity: 0.5; cursor: default; }
-button.secondary { color: var(--accent); background: var(--accent-light); }
-button.link { color: var(--accent); background: none; padding-inline: 0; }
+button.danger { background: var(--bad); }
+button.link { color: var(--accent); background: none; padding-inline: 8px; }
 
 :focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
 
-.keys { display: flex; gap: 8px; }
-.keys button { min-width: 48px; padding: 0; color: var(--ink); background: var(--surface); border-color: var(--line); border-radius: 12px; }
+summary { width: fit-content; color: var(--accent); font-weight: 600; cursor: pointer; padding: 4px 0; }
 
-.result { display: grid; gap: 8px; padding: 16px 18px; border-radius: 20px; background: var(--accent-light); }
+.actions { display: grid; gap: 8px; margin-top: auto; }
+.links { display: flex; flex-wrap: wrap; justify-content: center; gap: 0 16px; }
+
+/* Главная */
+.card { background: var(--surface); border-radius: 20px; overflow: hidden; }
+.card-text { display: grid; gap: 4px; padding: 16px 20px 20px; }
+.card-text button { margin-top: 12px; }
+.cover { display: block; width: 100%; height: 264px; object-fit: cover; object-position: 50% 79%; }
+
+.review-card { padding: 14px 12px 14px 20px; border-radius: 20px; background: var(--accent-light); }
+
+.scene-row { display: flex; align-items: center; gap: 16px; padding: 0; color: inherit; background: none; border: 0; border-radius: 20px; font-weight: 400; text-align: left; }
+.scene-row span { display: block; }
+.scene-row .thumb { flex: none; width: 88px; height: 88px; border-radius: 20px; overflow: hidden; }
+.thumb img { display: block; width: 160px; margin: -58px 0 0 -72px; }
+
+/* Шапка с прогрессом */
+.bar { display: flex; align-items: center; gap: 14px; height: 56px; }
+.back { flex: none; display: grid; place-items: center; width: 44px; min-height: 44px; margin: 0 -10px; padding: 0; color: var(--ink); background: none; }
+.steps { flex: 1; display: flex; gap: 5px; }
+.steps i { flex: 1; height: 6px; border-radius: 3px; background: var(--line); }
+.steps i.full { background: var(--accent); }
+.steps.solid { border-radius: 3px; background: var(--line); }
+.steps.solid i { flex: none; }
+
+/* Сцена. На телефоне: шапка, рисунок во всю ширину, реплика. */
+main.split { padding: 0; gap: 0; }
+.split .bar { padding: 0 20px; }
+.picture { display: block; width: 100%; height: 264px; object-fit: cover; object-position: 50% 70%; }
+.content { flex: 1; display: flex; flex-direction: column; gap: 12px; padding: 16px 20px 20px; }
+.npc-line { display: grid; gap: 4px; }
+.new-words { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 14px; padding: 10px 14px; border-radius: 14px; background: var(--accent-light); }
+
+.suspicion { display: inline-flex; align-items: center; gap: 3px; color: var(--muted); }
+.suspicion i { width: 12px; height: 12px; border-radius: 3px; background: var(--line); }
+.suspicion i:first-of-type { margin-left: 5px; }
+.suspicion.on { color: var(--bad); }
+.suspicion i.full { background: var(--bad); }
+
+/* Ответ */
+.answer-form { flex: 1; display: flex; flex-direction: column; gap: 12px; }
+
+input {
+  width: 100%;
+  padding: 16px 18px;
+  font: inherit;
+  color: inherit;
+  background: var(--surface);
+  border: 2px solid var(--line);
+  border-radius: 14px;
+}
+input:focus { border-color: var(--accent); outline: none; }
+input[aria-invalid='true'] { border-color: var(--bad); }
+
+.keys { display: flex; gap: 8px; }
+.keys button { min-width: 48px; min-height: 48px; padding: 0; color: var(--ink); background: var(--surface); border-color: var(--line); border-radius: 12px; }
+
+.tiles { display: flex; flex-wrap: wrap; gap: 10px; }
+.tiles.answer { min-height: 67px; padding: 8px 0; align-items: center; gap: 8px; border-bottom: 2px solid var(--accent); }
+.tiles.answer.bad { border-color: var(--bad); }
+.tile { min-height: 49px; padding: 8px 18px; color: var(--ink); background: var(--surface); border-color: var(--line); border-radius: 12px; }
+.tile.picked { color: var(--accent); background: var(--accent-light); border-color: var(--accent); }
+.tile.picked.bad { color: var(--bad); background: var(--bad-light); border-color: var(--bad); }
+/* Слово ушло в ответ, на его месте остаётся пустая плитка. */
+.tile.used { color: transparent; background: var(--line); }
+
+.result { display: grid; gap: 6px; padding: 16px 18px; border-radius: 20px; background: var(--accent-light); }
 .result.bad { background: var(--bad-light); }
 .result.bad h3 { color: var(--bad); }
 .result.good { background: var(--good-light); }
 .result.good h3 { color: var(--good); }
 
-.scene { display: block; width: 100%; height: 150px; object-fit: cover; object-position: 50% 68%; border-radius: 20px; }
-
-.new-words { display: flex; flex-wrap: wrap; gap: 4px 14px; padding: 10px 14px; border-radius: 14px; background: var(--accent-light); }
-
-.tiles { display: flex; flex-wrap: wrap; gap: 10px; }
-.tiles.answer { min-height: 66px; padding: 8px 0; align-items: center; border-bottom: 2px solid var(--line); }
-.tile { padding: 8px 18px; color: var(--ink); background: var(--surface); border-color: var(--line); border-radius: 12px; }
-.tile.picked { color: var(--accent); background: var(--accent-light); border-color: var(--accent); }
-.tile.used { color: var(--muted); background: var(--line); }
-
 /* Подсказка про клавиши нужна только там, где есть мышь, а значит и клавиатура. */
 .keyboard-hint { display: none; font-size: 15px; }
 @media (hover: hover) and (pointer: fine) { .keyboard-hint { display: block; } }
 
-.suspicion { display: inline-flex; align-items: center; gap: 4px; color: var(--muted); font-size: 15px; }
-.suspicion i { width: 12px; height: 12px; border-radius: 3px; background: var(--line); }
-.suspicion i:first-of-type { margin-left: 4px; }
-.suspicion.on { color: var(--bad); }
-.suspicion i.full { background: var(--bad); }
+@media (max-width: 899px) {
+  .wide-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+}
+
+/* Компьютер: рисунок занимает левую половину, справа занятие. */
+@media (min-width: 900px) {
+  .actions { display: flex; align-items: center; gap: 8px 16px; margin-top: 0; }
+  .actions > button:not(.link) { flex: none; min-width: 125px; }
+  .links { flex-wrap: nowrap; gap: 4px; }
+  .links button { white-space: nowrap; }
+
+  /* Экран сцены ровно в высоту окна и сам не двигается. Не поместилось - прокручивается только занятие. */
+  main.split { display: grid; max-width: none; height: 100dvh; min-height: 0; grid-template: 80px minmax(0, 1fr) / 53% minmax(0, 1fr); }
+  .split .picture { grid-area: 1 / 1 / 3 / 2; height: 100%; min-height: 0; object-position: 50% 50%; }
+  .split .bar, .split .content { padding-inline: max(20px, calc((100% - 480px) / 2)); scrollbar-gutter: stable; scrollbar-width: thin; }
+  .split .bar { height: 80px; overflow: hidden; }
+  .split .content { gap: 24px; padding-block: 40px 0; overflow-y: auto; }
+  .split h1 { font-size: 50px; font-weight: 600; }
+  .split .answer-form { flex: none; gap: 20px; }
+  /* Кнопка всегда на виду, даже если занятие длиннее окна. */
+  .split .actions { position: sticky; bottom: 0; padding-block: 8px 20px; background: var(--bg); }
+}
+
+/* Невысокое окно, например ноутбук: то же самое, но плотнее. */
+@media (min-width: 900px) and (max-height: 800px) {
+  main.split { grid-template-rows: 64px minmax(0, 1fr); }
+  .split .bar { height: 64px; }
+  .split .content { gap: 12px; padding-top: 4px; }
+  .split h1 { font-size: 36px; }
+  .split .answer-form { gap: 10px; }
+  .split .tile { min-height: 44px; padding-block: 6px; }
+  .split .tiles.answer { min-height: 58px; padding: 6px 0; }
+  .split .result { gap: 2px; padding-block: 10px; }
+  .split .actions { padding-bottom: 14px; }
+  .split .keyboard-hint { display: none; }
+  /* В первой реплике место нужнее вступлению, чем названию. */
+  .split .content:has(.intro) h1 { display: none; }
+}

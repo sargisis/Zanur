@@ -104,6 +104,7 @@ func (s *server) listCourses(w http.ResponseWriter, _ *http.Request) {
 type homeScene struct {
 	ID       string `json:"id"`
 	Title    string `json:"title"`
+	Image    string `json:"image"`
 	Line     int    `json:"line"` // номер текущей реплики, с 1
 	Total    int    `json:"total"`
 	Started  bool   `json:"started"`
@@ -122,7 +123,7 @@ func (s *server) home(c *story.Course, _ *http.Request) (any, error) {
 		if err != nil {
 			return nil, err
 		}
-		v.Scenes = append(v.Scenes, homeScene{sc.ID, sc.Title, current(sc, p) + 1, len(sc.Lines), p.Line != "", p.Finished})
+		v.Scenes = append(v.Scenes, homeScene{sc.ID, sc.Title, sc.Image, current(sc, p) + 1, len(sc.Lines), p.Line != "", p.Finished})
 	}
 	words, err := s.due(c)
 	if err != nil {
@@ -349,6 +350,7 @@ type lineCardView struct {
 	ID             string `json:"id"`
 	Stage          string `json:"stage"`
 	Scene          string `json:"scene"`
+	Image          string `json:"image"`
 	Speaker        string `json:"speaker"`
 	NPC            string `json:"npc"`
 	NPCTranslation string `json:"npcTranslation"`
@@ -360,6 +362,7 @@ type cardView struct {
 	Word        string `json:"word"` // ключ, не сам ответ
 	Translation string `json:"translation"`
 	Scene       string `json:"scene"`
+	Image       string `json:"image"`
 	Speaker     string `json:"speaker"`
 	NPC         string `json:"npc,omitempty"`
 }
@@ -394,7 +397,7 @@ func (s *server) review(c *story.Course, _ *http.Request) (any, error) {
 
 func newLineCardView(c *story.Course, card store.LineCard) *lineCardView {
 	sc, l := c.Line(card.ID)
-	v := &lineCardView{ID: l.ID, Stage: card.Stage.Name(), Scene: sc.Title,
+	v := &lineCardView{ID: l.ID, Stage: card.Stage.Name(), Scene: sc.Title, Image: sc.Image,
 		Speaker: l.Speaker, NPC: l.NPC, NPCTranslation: l.NPCTranslation}
 	switch card.Stage {
 	case review.Translation:
@@ -473,7 +476,7 @@ func newCardView(c *story.Course, key string) *cardView {
 			if !slices.Contains(l.Words, key) {
 				continue
 			}
-			v.Scene, v.Speaker = sc.Title, l.Speaker
+			v.Scene, v.Image, v.Speaker = sc.Title, sc.Image, l.Speaker
 			npc := " " + strings.Join(check.Words(l.NPC), " ") + " "
 			leaks := slices.ContainsFunc(w.Accept(), func(a string) bool {
 				return strings.Contains(npc, " "+strings.Join(check.Words(a), " ")+" ")

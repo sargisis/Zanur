@@ -20,6 +20,7 @@ export default function AnswerForm({ course, base, item, tiles, free, onChecked,
   // Выбор «Написать самому» помним и для следующих реплик.
   const [writing, setWriting] = useState(() => localStorage.getItem('writing') === 'yes')
   const [checked, setChecked] = useState<Checked>()
+  const [fixing, setFixing] = useState(false) // разбор ошибки прочитан, человек меняет ответ
   const [sent, setSent] = useState('') // последний проверенный ответ
   const [shown, setShown] = useState('') // ответ после «Показать ответ»
   const [busy, setBusy] = useState(false)
@@ -33,12 +34,15 @@ export default function AnswerForm({ course, base, item, tiles, free, onChecked,
   }, [checked])
 
   const useTiles = tiles !== undefined && !writing
+  const review = base.startsWith('/review')
+  const bad = checked?.verdict === 'foreign' || checked?.verdict === 'trap'
   const text = useTiles ? picked.map((i) => tiles[i]).join(' ') : typed
 
   function switchMode() {
     localStorage.setItem('writing', writing ? 'no' : 'yes')
     setWriting(!writing)
     setChecked(undefined)
+    setFixing(false)
   }
 
   // Пока один запрос не закончился, второй не отправляем: Enter легко нажать дважды.
@@ -54,34 +58,50 @@ export default function AnswerForm({ course, base, item, tiles, free, onChecked,
     setBusy(false)
   }
 
+  // «Исправить» возвращает плитки, а слово, которое тебя выдало, убирает из ответа.
+  function fix() {
+    setFixing(true)
+    if (bad) setPicked(picked.filter((i) => tiles?.[i].toLowerCase() !== checked?.word))
+    input.current?.focus()
+  }
+
   function submit(e: FormEvent) {
     e.preventDefault()
+    if (checked && !fixing) return fix()
     // Тот же ответ второй раз не отправляем, иначе подозрение вырастет за одну ошибку дважды.
     if (!text.trim() || text === sent) return
     send(async () => {
       const result = await sendAnswer(course.id, base, item, text)
       setChecked(result)
+      setFixing(false)
       setSent(text)
       onChecked?.(result)
       input.current?.focus()
     })
   }
 
+  function type(value: string) {
+    setTyped(value)
+    setFixing(true)
+  }
+
   function insert(letter: string) {
     const el = input.current!
     el.setRangeText(letter, el.selectionStart!, el.selectionEnd!, 'end')
-    setTyped(el.value)
+    type(el.value)
     el.focus()
   }
 
   if (checked?.verdict === 'correct' || shown) {
     return (
-      <div className={shown ? 'result' : 'result good'}>
-        <h3>{shown ? 'Правильный ответ' : 'Верно'}</h3>
-        <p lang={course.target}>{shown || checked?.answer}</p>
-        <button autoFocus onClick={onNext}>
-          Продолжить
-        </button>
+      <div className="answer-form">
+        <div className={shown ? 'result' : 'result good'}>
+          <h3>{shown ? 'Правильный ответ' : 'Верно'}</h3>
+          <p className="npc" lang={course.target}>{shown || checked?.answer}</p>
+        </div>
+        <div className="actions">
+          <button autoFocus onClick={onNext}>Продолжить</button>
+        </div>
       </div>
     )
   }
@@ -89,19 +109,29 @@ export default function AnswerForm({ course, base, item, tiles, free, onChecked,
   // Подозрение выросло: сначала лишний вопрос, к этой реплике история вернётся сама.
   if (checked?.pressure) {
     return (
-      <div className="stack">
+      <div className="answer-form">
         <Mistake checked={checked} />
-        <button autoFocus onClick={onNext}>
-          Продолжить
-        </button>
+        <div className="actions">
+          <button autoFocus onClick={onNext}>Продолжить</button>
+        </div>
       </div>
     )
   }
 
   return (
-    <form onSubmit={submit}>
+    <form className="answer-form" onSubmit={submit}>
       {useTiles ? (
-        <Tiles lang={course.target} tiles={tiles} picked={picked} onChange={setPicked} />
+        <Tiles
+          lang={course.target}
+          tiles={tiles}
+          picked={picked}
+          bad={bad && !fixing ? checked?.word : undefined}
+          closed={checked !== undefined && !fixing}
+          onChange={(next) => {
+            setPicked(next)
+            setFixing(true)
+          }}
+        />
       ) : (
         <>
           <input
@@ -109,6 +139,7 @@ export default function AnswerForm({ course, base, item, tiles, free, onChecked,
             autoFocus
             lang={course.target}
             aria-label="Твой ответ"
+            aria-invalid={bad && !fixing}
             placeholder="Твой ответ"
             autoComplete="off"
             autoCapitalize="off"
@@ -116,7 +147,7 @@ export default function AnswerForm({ course, base, item, tiles, free, onChecked,
             spellCheck={false}
             maxLength={300}
             value={text}
-            onChange={(e) => setTyped(e.target.value)}
+            onChange={(e) => type(e.target.value)}
           />
           {course.keys.length > 0 && (
             <div className="keys">
@@ -133,20 +164,29 @@ export default function AnswerForm({ course, base, item, tiles, free, onChecked,
       <div ref={feedback} aria-live="polite">{checked && <Mistake checked={checked} free={free} />}</div>
       {error && <p role="alert">{error}</p>}
 
-      <button disabled={!text.trim()}>{checked ? 'Исправить' : 'Ответить'}</button>
-      <button
-        type="button"
-        className="link"
-        disabled={busy}
-        onClick={() => send(async () => setShown((await reveal(course.id, base, item)).answer))}
-      >
-        Показать ответ
-      </button>
-      {tiles && (
-        <button type="button" className="link" onClick={switchMode}>
-          {writing ? 'Собрать из слов' : 'Написать самому'}
-        </button>
-      )}
+      <div className="actions">
+        {checked && !fixing ? (
+          // key: это новая кнопка, поэтому в разборе ошибки она сама получает фокус.
+          <button key="fix" autoFocus={useTiles} className={bad ? 'danger' : ''}>Исправить</button>
+        ) : (
+          <button key="send" disabled={!text.trim() || text === sent}>{review ? 'Проверить' : 'Ответить'}</button>
+        )}
+        <div className="links">
+          <button
+            type="button"
+            className="link"
+            disabled={busy}
+            onClick={() => send(async () => setShown((await reveal(course.id, base, item)).answer))}
+          >
+            {review ? 'Не помню' : 'Показать ответ'}
+          </button>
+          {tiles && (
+            <button type="button" className="link" onClick={switchMode}>
+              {writing ? 'Собрать из слов' : 'Написать самому'}
+            </button>
+          )}
+        </div>
+      </div>
     </form>
   )
 }
