@@ -2,42 +2,51 @@
 // Чистые правила без базы и HTTP.
 package suspicion
 
-import "zanur/internal/check"
+import (
+	"slices"
+
+	"zanur/internal/check"
+)
 
 const (
-	Max   = 4 // шкала полная, персонаж задаёт лишний вопрос
-	after = 2 // столько остаётся, если на лишний вопрос ответили верно
+	FirstQuestion = 2 // раньше персонаж только удивляется, вопросов не задаёт
+	Max           = 4 // шкала полная
+	afterMax      = 2 // столько остаётся, если на полной шкале ответили на вопрос верно
 )
 
 // State хранится вместе с прогрессом сцены.
 type State struct {
 	Level  int
 	Failed bool // на текущей реплике уже ошибались
-	Asking bool // сейчас идёт лишний вопрос, а не обычная реплика
-	Asked  bool // лишний вопрос в этом прохождении уже был
+	Asking int  // деление, на котором задан текущий лишний вопрос; 0 - идёт обычная реплика
+	Asked  int  // самое высокое деление, на котором уже спрашивали в этом прохождении
+	Paused bool // вопрос только что был: новый не задаём, пока не пройдена обычная реплика
 }
 
-// After - состояние после ответа. hasPressure: есть ли у сцены лишний вопрос.
-func (s State) After(v check.Verdict, hasPressure bool) State {
+// After - состояние после ответа. questions: на каких делениях у сцены есть лишние вопросы.
+func (s State) After(v check.Verdict, questions []int) State {
 	switch v {
 	case check.Correct:
-		if s.Asking {
-			s.Asking = false // Failed не трогаем: возвращаемся на ту же реплику
-			s.Level = after
-			return s
+		if s.Asking != 0 {
+			if s.Level == Max {
+				s.Level = afterMax
+			} else {
+				s.Level--
+			}
+			return s.leave()
 		}
 		if !s.Failed {
 			s.Level = max(s.Level-1, 0)
 		}
-		s.Failed = false
+		return s.leave()
 	case check.Foreign, check.Trap:
-		s.Failed = s.Failed || !s.Asking
+		s.Failed = s.Failed || s.Asking == 0
 		s.Level = min(s.Level+1, Max)
-		if s.Level == Max && hasPressure && !s.Asked {
-			s.Asking, s.Asked = true, true
+		if s.Asking == 0 && !s.Paused && s.Level > s.Asked && slices.Contains(questions, s.Level) {
+			s.Asking, s.Asked = s.Level, s.Level
 		}
 	case check.Wrong:
-		s.Failed = s.Failed || !s.Asking
+		s.Failed = s.Failed || s.Asking == 0
 	case check.Typo:
 		// Промах по клавише никого не настораживает.
 	}
@@ -45,11 +54,14 @@ func (s State) After(v check.Verdict, hasPressure bool) State {
 }
 
 // Revealed - состояние после «Показать ответ». Шкала не меняется, история идёт дальше.
-func (s State) Revealed() State {
-	if s.Asking {
-		s.Asking = false
+func (s State) Revealed() State { return s.leave() }
+
+// leave - уходим с текущего вопроса или реплики.
+func (s State) leave() State {
+	if s.Asking != 0 {
+		s.Asking, s.Paused = 0, true // Failed не трогаем: возвращаемся на ту же реплику
 	} else {
-		s.Failed = false
+		s.Failed, s.Paused = false, false
 	}
 	return s
 }

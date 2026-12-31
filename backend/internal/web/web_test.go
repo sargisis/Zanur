@@ -79,6 +79,7 @@ func TestSecondCourse(t *testing.T) {
 	if v := call[answerView](c, "POST", path, answer("s0_01", "some brad")); v.Verdict != "trap" {
 		t.Errorf("ловушка: %+v", v)
 	}
+	call[struct{}](c, "POST", "/en-ru/scenes/s0/restart", "") // после двух ошибок прозвучал бы лишний вопрос
 	if v := call[answerView](c, "POST", path, answer("s0_01", "some bread")); v.Verdict != "correct" || v.Answer != "Some bread" {
 		t.Errorf("верный ответ: %+v", v)
 	}
@@ -277,29 +278,22 @@ func TestSuspicionInScene(t *testing.T) {
 	if v := say("s0_01", "some brad"); v.Suspicion != 1 || v.Reaction == nil || v.Reaction.NPC != "Who is Brad?" {
 		t.Fatalf("реакция на ловушку: %+v", v)
 	}
-	// Два слова на родном языке в одном ответе - всё равно +1.
-	if v := say("s0_01", "немного хлеба"); v.Suspicion != 2 || v.Reaction != nil || v.Pressure {
-		t.Fatalf("родной язык: %+v", v)
-	}
-	if v := say("s0_01", "water"); v.Suspicion != 2 {
+	if v := say("s0_01", "water"); v.Suspicion != 1 {
 		t.Fatalf("неверный ответ: %+v", v)
 	}
-	if s := scene(); s.Suspicion != 2 || s.Line.ID != "s0_01" {
-		t.Fatalf("шкала не сохранилась: %+v", s)
-	}
-	say("s0_01", "хлеб")
-	if v := say("s0_01", "хлеб"); v.Suspicion != 4 || !v.Pressure {
-		t.Fatalf("шкала полная: %+v", v)
+	// Два слова на родном языке в одном ответе - всё равно +1.
+	if v := say("s0_01", "немного хлеба"); v.Suspicion != 2 || v.Reaction != nil || !v.Pressure {
+		t.Fatalf("родной язык: %+v", v)
 	}
 
 	// Лишний вопрос вместо реплики. На саму реплику пока не ответить.
-	if s := scene(); s.Line.ID != "s0_pressure" || s.Number != 1 || s.Suspicion != 4 {
+	if s := scene(); s.Line.ID != "s0_pressure" || s.Number != 1 || s.Suspicion != 2 {
 		t.Fatalf("лишний вопрос: %+v", s)
 	}
 	if code, _ := c.raw("POST", base+"/answer", answer("s0_01", "bread")); code != http.StatusConflict {
 		t.Errorf("код %d", code)
 	}
-	if v := say("s0_pressure", "канада"); v.Suspicion != 4 || v.Pressure {
+	if v := say("s0_pressure", "канада"); v.Suspicion != 3 || v.Pressure {
 		t.Errorf("ошибка на лишнем вопросе: %+v", v)
 	}
 	if v := say("s0_pressure", "from Canada"); v.Verdict != "correct" || v.Suspicion != 2 {
@@ -326,16 +320,67 @@ func TestSuspicionInScene(t *testing.T) {
 	if s := scene(); s.Suspicion != 0 {
 		t.Errorf("шкала не обнулилась: %+v", s)
 	}
-	for range 3 {
-		say("s0_01", "хлеб")
-	}
+	say("s0_01", "хлеб")
 	if v := say("s0_01", "хлеб"); !v.Pressure {
 		t.Error("в новом прохождении вопрос должен быть снова")
 	}
 	// «Показать ответ» на лишнем вопросе тоже ведёт дальше, шкала остаётся.
 	call[map[string]string](c, "POST", base+"/reveal", answer("s0_pressure", ""))
-	if s := scene(); s.Line.ID != "s0_01" || s.Suspicion != 4 {
+	if s := scene(); s.Line.ID != "s0_01" || s.Suspicion != 2 {
 		t.Errorf("после показа ответа: %+v", s)
+	}
+}
+
+// В каждой настоящей сцене вопросы идут по нарастающей, и сцену всё равно можно пройти.
+func TestQuestionsGrowInRealScenes(t *testing.T) {
+	c := newClient(t)
+	courses, err := story.LoadAll("../../content")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, course := range courses {
+		for _, sc := range course.Scenes {
+			base := "/" + course.ID + "/scenes/" + sc.ID
+			bad := string([]rune(course.Foreign.Letters)[0]) // буква родного языка поднимает подозрение
+			say := func(l story.Line, text string, level int, pressure bool) {
+				t.Helper()
+				v := call[sceneAnswerView](c, "POST", base+"/answer", answer(l.ID, text))
+				if v.Suspicion != level || v.Pressure != pressure {
+					t.Fatalf("%s, %q: ждали %d и %v, получили %+v", l.ID, text, level, pressure, v)
+				}
+			}
+			ask := func(level, after int) {
+				t.Helper()
+				q := sc.Question(level)
+				if q == nil {
+					t.Fatalf("%s: нет вопроса на делении %d", base, level)
+				}
+				if s := call[sceneView](c, "GET", base, ""); s.Line.ID != q.ID {
+					t.Fatalf("ждали вопрос %s, получили %+v", q.ID, s.Line)
+				}
+				say(q.Line, q.Accept[0], after, false)
+			}
+			l := sc.Lines
+			say(l[0], bad, 1, false)
+			say(l[0], bad, 2, true)
+			ask(2, 1)
+			say(l[0], bad, 2, false)
+			say(l[0], bad, 3, false) // обычную реплику ещё не прошли, вопрос подождёт
+			say(l[0], l[0].Accept[0], 3, false)
+			say(l[1], l[1].Accept[0], 2, false)
+			say(l[2], bad, 3, true)
+			ask(3, 2)
+			say(l[2], l[2].Accept[0], 2, false)
+			say(l[3], bad, 3, false)
+			say(l[3], bad, 4, true)
+			ask(4, 2)
+			for i, level := range []int{2, 1, 0} {
+				say(l[3+i], l[3+i].Accept[0], level, false)
+			}
+			if s := call[sceneView](c, "GET", base, ""); !s.Finished {
+				t.Errorf("%s не закончилась: %+v", base, s)
+			}
+		}
 	}
 }
 

@@ -185,16 +185,16 @@ func (s *server) progress(c *story.Course, r *http.Request) (*story.Scene, store
 		return nil, store.Progress{}, httpError{http.StatusNotFound, "Такой сцены нет."}
 	}
 	p, err := s.store.Progress(c.ID, sc.ID)
-	if sc.Pressure == nil {
-		p.Asking = false // вопрос убрали из контента, пока его задавали
+	if sc.Question(p.Asking) == nil {
+		p.Asking = 0 // вопрос убрали из контента, пока его задавали
 	}
 	return sc, p, err
 }
 
 // currentLine - на что сейчас отвечают: на реплику сцены или на лишний вопрос.
 func currentLine(sc *story.Scene, p store.Progress) story.Line {
-	if p.Asking {
-		return *sc.Pressure
+	if p.Asking != 0 {
+		return sc.Question(p.Asking).Line
 	}
 	return sc.Lines[current(sc, p)]
 }
@@ -275,9 +275,9 @@ func (s *server) sceneAnswer(c *story.Course, r *http.Request) (any, error) {
 	if err := s.log(c, "scene", l.ID, req.Text, string(v.Verdict)); err != nil {
 		return nil, err
 	}
-	next := p.After(v.Verdict, sc.Pressure != nil)
+	next := p.After(v.Verdict, sc.QuestionLevels())
 	v.Suspicion = next.Level
-	v.Pressure = next.Asking && !p.Asking
+	v.Pressure = next.Asking != 0 && p.Asking == 0
 	if reaction, ok := l.Reactions[v.Word]; ok {
 		v.Reaction = &reaction
 	}
@@ -309,7 +309,7 @@ func (s *server) advance(c *story.Course, sc *story.Scene, p store.Progress, nex
 	l := currentLine(sc, p)
 	to := store.Progress{Line: sc.Lines[current(sc, p)].ID, State: next}
 	switch {
-	case p.Asking:
+	case p.Asking != 0:
 	case l.Next == "":
 		to.Finished = true
 	default:

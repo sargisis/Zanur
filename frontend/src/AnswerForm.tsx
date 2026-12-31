@@ -85,7 +85,7 @@ export default function AnswerForm({ course, base, item, tiles, onChecked, onNex
     )
   }
 
-  // Шкала полная: сначала лишний вопрос, к этой реплике история вернётся сама.
+  // Подозрение выросло: сначала лишний вопрос, к этой реплике история вернётся сама.
   if (checked?.pressure) {
     return (
       <div className="stack">

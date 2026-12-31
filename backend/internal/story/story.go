@@ -13,6 +13,7 @@ import (
 	"strings"
 
 	"zanur/internal/check"
+	"zanur/internal/suspicion"
 )
 
 type Course struct {
@@ -45,8 +46,14 @@ type Scene struct {
 	Intro  string `json:"intro"`
 	Ending string `json:"ending"`
 	Lines  []Line `json:"lines"` // после загрузки стоят в порядке next
-	// Pressure - лишний неудобный вопрос, когда шкала подозрения полная. Может не быть.
-	Pressure *Line `json:"pressure"`
+	// Pressure - лишние неудобные вопросы: чем выше подозрение, тем они прямее. Может не быть.
+	Pressure []Question `json:"pressure"`
+}
+
+// Question - обычная реплика, но задают её, когда подозрение поднялось до Level.
+type Question struct {
+	Level int `json:"level"`
+	Line
 }
 
 type Line struct {
@@ -103,6 +110,25 @@ func (c *Course) Scene(id string) *Scene {
 		}
 	}
 	return nil
+}
+
+// Question - лишний вопрос для этого деления шкалы или nil.
+func (s *Scene) Question(level int) *Question {
+	for i := range s.Pressure {
+		if s.Pressure[i].Level == level {
+			return &s.Pressure[i]
+		}
+	}
+	return nil
+}
+
+// QuestionLevels - деления шкалы, на которых у сцены есть лишние вопросы.
+func (s *Scene) QuestionLevels() []int {
+	var levels []int
+	for _, q := range s.Pressure {
+		levels = append(levels, q.Level)
+	}
+	return levels
 }
 
 // Index - номер реплики в сцене или -1.
@@ -229,15 +255,23 @@ func validate(c *Course) error {
 		if !imageName.MatchString(s.Image) {
 			bad("сцена %s: image %q - нужно имя файла без пути и .svg", s.ID, s.Image)
 		}
-		lines := s.Lines
-		if p := s.Pressure; p != nil {
-			lines = append(slices.Clone(lines), *p)
-			if p.Next != "" {
+		lines := slices.Clone(s.Lines)
+		seenLevel := map[int]bool{}
+		for _, q := range s.Pressure {
+			if q.Level < suspicion.FirstQuestion || q.Level > suspicion.Max {
+				bad("сцена %s: у вопроса %s level %d, а нужен от %d до %d", s.ID, q.ID, q.Level, suspicion.FirstQuestion, suspicion.Max)
+			}
+			if seenLevel[q.Level] {
+				bad("сцена %s: на делении %d два вопроса", s.ID, q.Level)
+			}
+			seenLevel[q.Level] = true
+			if q.Next != "" {
 				bad("сцена %s: у pressure не бывает next, сцена продолжается с того же места", s.ID)
 			}
-			if s.Index(p.ID) >= 0 {
-				bad("сцена %s: id %s у pressure уже занят репликой", s.ID, p.ID)
+			if slices.ContainsFunc(lines, func(l Line) bool { return l.ID == q.ID }) {
+				bad("сцена %s: id %s у pressure уже занят", s.ID, q.ID)
 			}
+			lines = append(lines, q.Line)
 		}
 		for i, l := range lines {
 			where := "реплика " + l.ID

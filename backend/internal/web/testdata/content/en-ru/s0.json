@@ -1,11 +1,11 @@
 {
   "id": "s0", "title": "Лавка", "image": "shop", "intro": "Утро.", "ending": "Дверь закрылась.",
-  "pressure": {
-    "id": "s0_pressure", "speaker": "Продавец",
+  "pressure": [{
+    "level": 2, "id": "s0_pressure", "speaker": "Продавец",
     "npc": "Where are you from?", "npcTranslation": "Откуда вы?",
     "task": "Из Канады.",
     "accept": ["From Canada"], "traps": {}, "words": [], "extraTiles": ["to"], "next": ""
-  },
+  }],
   "lines": [
     {
       "id": "s0_01", "speaker": "Продавец",

@@ -47,6 +47,9 @@ var migrations = []string{
 	 ALTER TABLE progress ADD COLUMN failed INTEGER NOT NULL DEFAULT 0;
 	 ALTER TABLE progress ADD COLUMN asking INTEGER NOT NULL DEFAULT 0;
 	 ALTER TABLE progress ADD COLUMN asked INTEGER NOT NULL DEFAULT 0;`,
+	// Вопросов стало несколько: asking и asked теперь хранят деление шкалы. Прежний вопрос был на 4.
+	`ALTER TABLE progress ADD COLUMN paused INTEGER NOT NULL DEFAULT 0;
+	 UPDATE progress SET asking = asking * 4, asked = asked * 4;`,
 }
 
 type Store struct{ db *sql.DB }
@@ -111,9 +114,9 @@ func (s *Store) Close() error { return s.db.Close() }
 // Progress возвращает пустой Progress, если сцену ещё не начинали.
 func (s *Store) Progress(course, scene string) (Progress, error) {
 	var p Progress
-	err := s.db.QueryRow(`SELECT line, finished, suspicion, failed, asking, asked FROM progress
+	err := s.db.QueryRow(`SELECT line, finished, suspicion, failed, asking, asked, paused FROM progress
 		WHERE course = ? AND scene = ?`, course, scene).
-		Scan(&p.Line, &p.Finished, &p.Level, &p.Failed, &p.Asking, &p.Asked)
+		Scan(&p.Line, &p.Finished, &p.Level, &p.Failed, &p.Asking, &p.Asked, &p.Paused)
 	if errors.Is(err, sql.ErrNoRows) {
 		err = nil
 	}
@@ -128,11 +131,11 @@ func (s *Store) SaveProgress(course, scene string, p Progress, words []string, n
 		return err
 	}
 	defer tx.Rollback()
-	_, err = tx.Exec(`INSERT INTO progress (course, scene, line, finished, suspicion, failed, asking, asked)
-		VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+	_, err = tx.Exec(`INSERT INTO progress (course, scene, line, finished, suspicion, failed, asking, asked, paused)
+		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
 		ON CONFLICT DO UPDATE SET line = excluded.line, finished = excluded.finished, suspicion = excluded.suspicion,
-			failed = excluded.failed, asking = excluded.asking, asked = excluded.asked`,
-		course, scene, p.Line, p.Finished, p.Level, p.Failed, p.Asking, p.Asked)
+			failed = excluded.failed, asking = excluded.asking, asked = excluded.asked, paused = excluded.paused`,
+		course, scene, p.Line, p.Finished, p.Level, p.Failed, p.Asking, p.Asked, p.Paused)
 	if err != nil {
 		return err
 	}

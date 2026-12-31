@@ -26,7 +26,8 @@ const pack = `{"id":"xx-yy","target":"xx","native":"yy","name":"N","about":"A",
 const scene = `{"id":"s0","title":"T","image":"pic","intro":"I","ending":"E","lines":[
 {"id":"a","speaker":"S","npc":"N","npcTranslation":"NT","task":"T","accept":["foo"],"traps":{"boo":"h","moo":"m"},"reactions":{"boo":{"npc":"R","npcTranslation":"RT"}},"words":["w"],"extraTiles":["boo"],"next":"b"},
 {"id":"b","speaker":"S","npc":"N","npcTranslation":"NT","task":"T","accept":["bar"],"traps":{},"words":[],"extraTiles":["zoo"],"next":""}],
-"pressure":{"id":"p","speaker":"S","npc":"PN","npcTranslation":"NT","task":"T","accept":["baz"],"traps":{},"words":[],"extraTiles":["zoo"],"next":""}}`
+"pressure":[{"level":2,"id":"p","speaker":"S","npc":"PN","npcTranslation":"NT","task":"T","accept":["baz"],"traps":{},"words":[],"extraTiles":["zoo"],"next":""},
+{"level":4,"id":"p4","speaker":"S","npc":"N","npcTranslation":"NT","task":"T","accept":["baz"],"traps":{},"words":[],"extraTiles":["zoo"],"next":""}]}`
 
 func TestValidate(t *testing.T) {
 	tests := []struct{ name, old, new, want string }{
@@ -51,6 +52,10 @@ func TestValidate(t *testing.T) {
 		{"реакция без перевода", `"RT"`, `""`, "пустое поле npcTranslation"},
 		{"лишний вопрос без реплики", `"PN"`, `""`, "пустое поле npc"},
 		{"id лишнего вопроса занят", `"id":"p"`, `"id":"a"`, "уже занят"},
+		{"id двух вопросов совпал", `"id":"p4"`, `"id":"p"`, "уже занят"},
+		{"вопрос слишком рано", `"level":2`, `"level":1`, "нужен от 2 до 4"},
+		{"вопрос выше шкалы", `"level":4`, `"level":5`, "нужен от 2 до 4"},
+		{"два вопроса на делении", `"level":4`, `"level":2`, "два вопроса"},
 		{"лишний вопрос с next", `"accept":["baz"],"traps":{},"words":[],"extraTiles":["zoo"],"next":""`, `"accept":["baz"],"traps":{},"words":[],"extraTiles":["zoo"],"next":"b"`, "не бывает next"},
 		{"нет концовки", `"ending":"E"`, `"ending":""`, "пустое поле ending"},
 	}

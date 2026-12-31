@@ -23,19 +23,31 @@ func TestAfter(t *testing.T) {
 		{"на следующей реплике попытка снова первая", State{Level: 2},
 			[]check.Verdict{check.Wrong, check.Correct, check.Correct}, State{Level: 1}},
 		{"ниже нуля не падает", State{}, []check.Verdict{check.Correct}, State{}},
-		{"на полной шкале лишний вопрос", State{Level: 3}, []check.Verdict{check.Foreign},
-			State{Level: 4, Failed: true, Asking: true, Asked: true}},
-		{"ошибки на лишнем вопросе не поднимают выше", State{Level: 4, Asking: true, Asked: true},
-			[]check.Verdict{check.Foreign, check.Wrong}, State{Level: 4, Asking: true, Asked: true}},
-		{"верный ответ на лишний вопрос", State{Level: 4, Failed: true, Asking: true, Asked: true},
-			[]check.Verdict{check.Wrong, check.Correct}, State{Level: 2, Failed: true, Asked: true}},
-		{"второй раз не спрашивают", State{Level: 3, Asked: true}, []check.Verdict{check.Trap, check.Trap},
-			State{Level: 4, Failed: true, Asked: true}},
+		{"на 2 первый вопрос", State{Level: 1}, []check.Verdict{check.Foreign},
+			State{Level: 2, Failed: true, Asking: 2, Asked: 2}},
+		{"на 3 второй", State{Level: 2, Asked: 2}, []check.Verdict{check.Trap},
+			State{Level: 3, Failed: true, Asking: 3, Asked: 3}},
+		{"на 4 третий", State{Level: 3, Asked: 3}, []check.Verdict{check.Foreign},
+			State{Level: 4, Failed: true, Asking: 4, Asked: 4}},
+		{"ошибка на вопросе поднимает шкалу, но не меняет вопрос", State{Level: 2, Asking: 2, Asked: 2},
+			[]check.Verdict{check.Foreign, check.Wrong}, State{Level: 3, Asking: 2, Asked: 2}},
+		{"выше 4 не поднимается", State{Level: 4, Asking: 4, Asked: 4},
+			[]check.Verdict{check.Foreign}, State{Level: 4, Asking: 4, Asked: 4}},
+		{"верный ответ на вопрос снижает на 1", State{Level: 3, Failed: true, Asking: 3, Asked: 3},
+			[]check.Verdict{check.Wrong, check.Correct}, State{Level: 2, Failed: true, Asked: 3, Paused: true}},
+		{"на полной шкале снижает до 2", State{Level: 4, Failed: true, Asking: 4, Asked: 4},
+			[]check.Verdict{check.Correct}, State{Level: 2, Failed: true, Asked: 4, Paused: true}},
+		{"сразу после вопроса новый не задают", State{Level: 2, Failed: true, Asked: 2, Paused: true},
+			[]check.Verdict{check.Trap}, State{Level: 3, Failed: true, Asked: 2, Paused: true}},
+		{"после обычной реплики снова можно", State{Level: 2, Failed: true, Asked: 2, Paused: true},
+			[]check.Verdict{check.Correct, check.Trap}, State{Level: 3, Failed: true, Asking: 3, Asked: 3}},
+		{"второй раз не спрашивают", State{Level: 1, Asked: 4}, []check.Verdict{check.Trap, check.Trap, check.Trap},
+			State{Level: 4, Failed: true, Asked: 4}},
 	}
 	for _, tt := range tests {
 		got := tt.from
 		for _, v := range tt.verdicts {
-			got = got.After(v, true)
+			got = got.After(v, []int{2, 3, 4})
 		}
 		if got != tt.want {
 			t.Errorf("%s: получили %+v, ждали %+v", tt.name, got, tt.want)
@@ -44,7 +56,7 @@ func TestAfter(t *testing.T) {
 }
 
 func TestSceneWithoutPressure(t *testing.T) {
-	if got := (State{Level: 3}).After(check.Foreign, false); got.Asking || got.Level != 4 {
+	if got := (State{Level: 3}).After(check.Foreign, nil); got.Asking != 0 || got.Level != 4 {
 		t.Errorf("получили %+v", got)
 	}
 }
@@ -53,8 +65,8 @@ func TestRevealed(t *testing.T) {
 	if got := (State{Level: 3, Failed: true}).Revealed(); got != (State{Level: 3}) {
 		t.Errorf("реплика: %+v", got)
 	}
-	from := State{Level: 4, Failed: true, Asking: true, Asked: true}
-	if got := from.Revealed(); got != (State{Level: 4, Failed: true, Asked: true}) {
+	from := State{Level: 4, Failed: true, Asking: 4, Asked: 4}
+	if got := from.Revealed(); got != (State{Level: 4, Failed: true, Asked: 4, Paused: true}) {
 		t.Errorf("лишний вопрос: %+v", got)
 	}
 }
