@@ -477,3 +477,21 @@ func TestFirstTryStartsFromSituation(t *testing.T) {
 		t.Errorf("осталось лишнее: %+v", r.Line)
 	}
 }
+
+// Подсказка по звуку приходит только с верным ответом: в ней бывает само слово.
+func TestSoundHint(t *testing.T) {
+	c := newClient(t)
+	const base = "/uk-ru/scenes/s0"
+	if _, body := c.raw("GET", base, ""); strings.Contains(body, "sound") {
+		t.Errorf("подсказка видна до ответа: %s", body)
+	}
+	if v := call[answerView](c, "POST", base+"/answer", answer("s0_01", "вечір")); v.Sound != nil {
+		t.Errorf("подсказка после ошибки: %+v", v.Sound)
+	}
+	if v := call[answerView](c, "POST", base+"/answer", answer("s0_01", "добрий вечір")); v.Sound == nil || v.Sound.Letter != "и" || v.Sound.Hint == "" {
+		t.Errorf("нет подсказки: %+v", v)
+	}
+	if v := call[answerView](c, "POST", base+"/answer", answer("s0_02", "так, вільно")); v.Verdict != "correct" || v.Sound != nil {
+		t.Errorf("лишняя подсказка: %+v", v)
+	}
+}

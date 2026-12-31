@@ -57,6 +57,7 @@ export type Checked = {
   word?: string
   hint?: string
   answer?: string
+  sound?: { letter: string; hint: string } // как произнести трудный звук из ответа
   // Дальше только в сцене, в повторении этих полей нет.
   suspicion?: number
   reaction?: { npc: string; npcTranslation: string }

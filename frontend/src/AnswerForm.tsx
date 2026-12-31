@@ -99,6 +99,7 @@ export default function AnswerForm({ course, base, item, tiles, free, onChecked,
           <h3>{shown ? 'Правильный ответ' : 'Верно'}</h3>
           <p className="npc" lang={course.target}>{shown || checked?.answer}</p>
         </div>
+        {!shown && <SayAloud sound={checked?.sound} lang={course.target} />}
         <div className="actions">
           <button autoFocus onClick={onNext}>Продолжить</button>
         </div>
@@ -188,6 +189,22 @@ export default function AnswerForm({ course, base, item, tiles, free, onChecked,
         </div>
       </div>
     </form>
+  )
+}
+
+// Предложение, а не проверка: «Продолжить» работает сразу.
+function SayAloud({ sound, lang }: { sound: Checked['sound']; lang: string }) {
+  return (
+    <section className="aloud">
+      <strong>Скажи вслух</strong>
+      <p>Один раз с экрана, второй - не глядя.</p>
+      {sound && (
+        <p className="sound">
+          <span className="letter" lang={lang}>{sound.letter}</span>
+          <span>{sound.hint}</span>
+        </p>
+      )}
+    </section>
   )
 }
 

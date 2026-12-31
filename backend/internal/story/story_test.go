@@ -21,7 +21,7 @@ func TestRealContent(t *testing.T) {
 
 const pack = `{"id":"xx-yy","target":"xx","native":"yy","name":"N","about":"A",
 "foreign":{"letters":"q","lettersHint":"h","words":{}},
-"words":{"w":{"text":"foo","translation":"bar"}},"scenes":["s0"]}`
+"words":{"w":{"text":"foo","translation":"bar"}},"sounds":[{"letter":"f","hint":"SH","words":["foo"]}],"scenes":["s0"]}`
 
 const scene = `{"id":"s0","title":"T","image":"pic","intro":"I","ending":"E","lines":[
 {"id":"a","speaker":"S","npc":"N","npcTranslation":"NT","task":"T","situation":"SF","accept":["foo"],"traps":{"boo":"h","moo":"m"},"reactions":{"boo":{"npc":"R","npcTranslation":"RT"}},"words":["w"],"extraTiles":["boo"],"next":"b"},
@@ -60,6 +60,10 @@ func TestValidate(t *testing.T) {
 		{"нет ситуации", `"SF"`, `" "`, "пустое поле situation"},
 		{"в ситуации готовая фраза", `"task":"T","situation":"SF"`, `"task":"Go.","situation":"Скажи Go"`, "готовой фразы"},
 		{"ситуация у лишнего вопроса", `"npc":"PN"`, `"situation":"S","npc":"PN"`, "не бывает situation"},
+		{"звук без подсказки", `"SH"`, `""`, "пустое поле hint"},
+		{"звука нет в слове", `"letter":"f"`, `"letter":"z"`, "нет \"z\""},
+		{"слова со звуком нет в ответах", `"words":["foo"]}],"scenes"`, `"words":["fab"]}],"scenes"`, "нет свободной реплики"},
+		{"двум звукам не хватило реплик", `"sounds":[`, `"sounds":[{"letter":"o","hint":"H","words":["foo"]},`, "звук \"f\": нет свободной"},
 		{"нет концовки", `"ending":"E"`, `"ending":""`, "пустое поле ending"},
 	}
 	for _, tt := range tests {
@@ -124,5 +128,31 @@ func TestLineIDsAreUniqueInCourse(t *testing.T) {
 	}
 	if _, err := Load(dir); err == nil || !strings.Contains(err.Error(), "уже есть в сцене s0") {
 		t.Errorf("получили %v", err)
+	}
+}
+
+// Звук занимает первую свободную реплику, вторую подсказку туда же не ставим.
+func TestPlaceSounds(t *testing.T) {
+	line := func(id, answer string) Line { return Line{ID: id, Accept: []string{answer}} }
+	c := &Course{
+		Sounds: []Sound{{Letter: "ї", Words: []string{"їду"}}, {Letter: "г", Words: []string{"друга", "потяг"}}},
+		Scenes: []*Scene{
+			{Lines: []Line{line("a", "Так"), line("b", "Я їду до друга")}},
+			{Lines: []Line{line("c", "Потяг запізнився"), line("d", "Їду")}},
+		},
+	}
+	if err := c.placeSounds(); err != nil {
+		t.Fatal(err)
+	}
+	got := ""
+	for _, s := range c.Scenes {
+		for _, l := range s.Lines {
+			if l.Sound != nil {
+				got += l.ID + l.Sound.Letter + " "
+			}
+		}
+	}
+	if got != "bї cг " {
+		t.Errorf("получили %s", got)
 	}
 }

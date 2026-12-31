@@ -147,6 +147,10 @@ input[aria-invalid='true'] { border-color: var(--bad); }
 .result.good { background: var(--good-light); }
 .result.good h3 { color: var(--good); }
 
+.aloud { display: grid; gap: 4px; padding: 0 18px; }
+.sound { display: flex; align-items: flex-start; gap: 14px; margin-top: 8px; }
+.letter { flex: none; display: grid; place-items: center; width: 48px; height: 48px; border-radius: 12px; font-size: 26px; font-weight: 600; color: var(--accent); background: var(--accent-light); }
+
 /* Подсказка про клавиши нужна только там, где есть мышь, а значит и клавиатура. */
 .keyboard-hint { display: none; font-size: 15px; }
 @media (hover: hover) and (pointer: fine) { .keyboard-hint { display: block; } }

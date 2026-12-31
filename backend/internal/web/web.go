@@ -229,7 +229,21 @@ type answerRequest struct {
 
 type answerView struct {
 	check.Result
-	Answer string `json:"answer,omitempty"` // только после верного ответа или «Показать ответ»
+	Answer string     `json:"answer,omitempty"` // только после верного ответа или «Показать ответ»
+	Sound  *soundView `json:"sound,omitempty"`  // только после верного ответа: подсказка выдаёт слово
+}
+
+type soundView struct {
+	Letter string `json:"letter"`
+	Hint   string `json:"hint"`
+}
+
+// accepted - что показать после верного ответа на реплику.
+func (v *answerView) accepted(l story.Line) {
+	v.Answer = l.Accept[0]
+	if l.Sound != nil {
+		v.Sound = &soundView{l.Sound.Letter, l.Sound.Hint}
+	}
 }
 
 func readAnswer(r *http.Request, needText bool) (answerRequest, error) {
@@ -289,7 +303,7 @@ func (s *server) sceneAnswer(c *story.Course, r *http.Request) (any, error) {
 		v.Reaction = &reaction
 	}
 	if v.Verdict == check.Correct {
-		v.Answer = l.Accept[0]
+		v.accepted(l)
 		return v, s.advance(c, sc, p, next, !p.Failed)
 	}
 	p.Line, p.State = sc.Lines[current(sc, p)].ID, next
@@ -442,7 +456,7 @@ func (s *server) lineAnswer(c *story.Course, r *http.Request) (any, error) {
 	}
 	v := answerView{Result: l.Check(req.Text, c.Foreign)}
 	if v.Verdict == check.Correct {
-		v.Answer = l.Accept[0]
+		v.accepted(*l)
 	}
 	if err := s.log(c, "line_"+card.Stage.Name(), l.ID, req.Text, string(v.Verdict)); err != nil {
 		return nil, err

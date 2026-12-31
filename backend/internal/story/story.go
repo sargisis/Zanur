@@ -25,8 +25,16 @@ type Course struct {
 	Keys     []string           `json:"keys"` // буквы, которых нет на родной раскладке
 	Foreign  check.ForeignRules `json:"foreign"`
 	Words    map[string]Word    `json:"words"`
+	Sounds   []Sound            `json:"sounds"` // подсказки по произношению, важные первыми
 	SceneIDs []string           `json:"scenes"`
 	Scenes   []*Scene           `json:"-"`
+}
+
+// Sound - трудный звук: что делать языком, губами и горлом.
+type Sound struct {
+	Letter string   `json:"letter"`
+	Hint   string   `json:"hint"`
+	Words  []string `json:"words"` // слова из основных ответов, в которых он хорошо слышен
 }
 
 type Word struct {
@@ -70,6 +78,8 @@ type Line struct {
 	Next           string            `json:"next"`
 	// Reactions - что ответит персонаж на слово-ловушку. Ключ - слово из Traps.
 	Reactions map[string]Reaction `json:"reactions"`
+	// Sound - подсказка по произношению к основному ответу. Расставляет placeSounds, может не быть.
+	Sound *Sound `json:"-"`
 }
 
 type Reaction struct {
@@ -191,7 +201,37 @@ func Load(dir string) (*Course, error) {
 	if err := validate(c); err != nil {
 		return nil, err
 	}
+	if err := c.placeSounds(); err != nil {
+		return nil, err
+	}
 	return c, nil
+}
+
+// placeSounds даёт каждому звуку первую реплику курса, где он есть в основном ответе.
+// На одну реплику приходится не больше одной подсказки: занятое место звук пропускает.
+func (c *Course) placeSounds() error {
+	var errs []error
+	for i := range c.Sounds {
+		if !c.placeSound(&c.Sounds[i]) {
+			errs = append(errs, fmt.Errorf("звук %q: нет свободной реплики, где в основном ответе есть слово из words", c.Sounds[i].Letter))
+		}
+	}
+	return errors.Join(errs...)
+}
+
+func (c *Course) placeSound(sound *Sound) bool {
+	for _, s := range c.Scenes {
+		for i := range s.Lines {
+			l := &s.Lines[i]
+			if l.Sound == nil && slices.ContainsFunc(check.Words(l.Accept[0]), func(w string) bool {
+				return slices.Contains(sound.Words, w)
+			}) {
+				l.Sound = sound
+				return true
+			}
+		}
+	}
+	return false
 }
 
 func readJSON(path string, v any) error {
@@ -253,6 +293,18 @@ func validate(c *Course) error {
 		required(where, map[string]string{"text": w.Text, "translation": w.Translation})
 		traps(where, w.Traps)
 		accept(where, w.Accept(), w.Traps)
+	}
+
+	for i, snd := range c.Sounds {
+		where := fmt.Sprintf("звук %d", i+1)
+		required(where, map[string]string{"letter": snd.Letter, "hint": snd.Hint})
+		for _, word := range snd.Words {
+			if w := check.Words(word); len(w) != 1 || w[0] != word {
+				bad("%s: %q в words должно быть одним словом в нижнем регистре", where, word)
+			} else if snd.Letter != "" && !strings.Contains(word, snd.Letter) {
+				bad("%s: в слове %q нет %q", where, word, snd.Letter)
+			}
+		}
 	}
 
 	used := map[string]bool{}
