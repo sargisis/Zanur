@@ -1,0 +1,392 @@
+// Package story загружает курсы и проверяет их при запуске,
+// чтобы ошибка в контенте не всплыла посреди урока.
+package story
+
+import (
+	"encoding/json"
+	"errors"
+	"fmt"
+	"os"
+	"path/filepath"
+	"regexp"
+	"slices"
+	"strings"
+
+	"zanur/internal/check"
+	"zanur/internal/suspicion"
+)
+
+type Course struct {
+	ID       string             `json:"id"`     // совпадает с именем папки
+	Target   string             `json:"target"` // какой язык учат
+	Native   string             `json:"native"` // на каком подсказки
+	Name     string             `json:"name"`
+	About    string             `json:"about"`
+	Keys     []string           `json:"keys"` // буквы, которых нет на родной раскладке
+	Foreign  check.ForeignRules `json:"foreign"`
+	Words    map[string]Word    `json:"words"`
+	SceneIDs []string           `json:"scenes"`
+	Scenes   []*Scene           `json:"-"`
+}
+
+type Word struct {
+	Text        string            `json:"text"`
+	Translation string            `json:"translation"`
+	Also        []string          `json:"also"`
+	Traps       map[string]string `json:"traps"` // ловушки при повторении этого слова
+}
+
+// Accept - все ответы, верные при повторении.
+func (w Word) Accept() []string { return append([]string{w.Text}, w.Also...) }
+
+type Scene struct {
+	ID     string `json:"id"`
+	Title  string `json:"title"`
+	Image  string `json:"image"` // имя файла в frontend/public/scenes/<курс> без .svg
+	Intro  string `json:"intro"`
+	Ending string `json:"ending"`
+	Lines  []Line `json:"lines"` // после загрузки стоят в порядке next
+	// Pressure - лишние неудобные вопросы: чем выше подозрение, тем они прямее. Может не быть.
+	Pressure []Question `json:"pressure"`
+}
+
+// Question - обычная реплика, но задают её, когда подозрение поднялось до Level.
+type Question struct {
+	Level int `json:"level"`
+	Line
+}
+
+type Line struct {
+	ID             string            `json:"id"`
+	Speaker        string            `json:"speaker"`
+	NPC            string            `json:"npc"`
+	NPCTranslation string            `json:"npcTranslation"`
+	Task           string            `json:"task"`
+	Situation      string            `json:"situation"` // та же мысль без готовой фразы, для повторения
+	Accept         []string          `json:"accept"`
+	Traps          map[string]string `json:"traps"`
+	Words          []string          `json:"words"`
+	ExtraTiles     []string          `json:"extraTiles"` // лишние плитки, среди них ловушки
+	Next           string            `json:"next"`
+	// Reactions - что ответит персонаж на слово-ловушку. Ключ - слово из Traps.
+	Reactions map[string]Reaction `json:"reactions"`
+}
+
+type Reaction struct {
+	NPC            string `json:"npc"`
+	NPCTranslation string `json:"npcTranslation"`
+}
+
+// Check проверяет ответ на реплику. Если ловушек в ответе несколько,
+// важнее та, на которую у персонажа есть реакция: в «одну неділю» это «неділю».
+func (l Line) Check(text string, foreign check.ForeignRules) check.Result {
+	r := check.Answer(text, l.Accept, l.Traps, foreign)
+	if r.Verdict != check.Trap {
+		return r
+	}
+	reactive := map[string]string{}
+	for word := range l.Reactions {
+		reactive[word] = l.Traps[word]
+	}
+	if main := check.Answer(text, l.Accept, reactive, foreign); main.Verdict == check.Trap {
+		return main
+	}
+	return r
+}
+
+var imageName = regexp.MustCompile(`^[a-z0-9_-]+$`)
+
+// AnswerTiles - слова основного ответа. Первое пишем с маленькой буквы:
+// заглавная подсказала бы, с чего начинать. Имена в середине остаются как есть.
+func (l Line) AnswerTiles() []string {
+	tiles := check.Split(l.Accept[0])
+	tiles[0] = strings.ToLower(tiles[0])
+	return tiles
+}
+
+func (c *Course) Scene(id string) *Scene {
+	for _, s := range c.Scenes {
+		if s.ID == id {
+			return s
+		}
+	}
+	return nil
+}
+
+// Question - лишний вопрос для этого деления шкалы или nil.
+func (s *Scene) Question(level int) *Question {
+	for i := range s.Pressure {
+		if s.Pressure[i].Level == level {
+			return &s.Pressure[i]
+		}
+	}
+	return nil
+}
+
+// QuestionLevels - деления шкалы, на которых у сцены есть лишние вопросы.
+func (s *Scene) QuestionLevels() []int {
+	var levels []int
+	for _, q := range s.Pressure {
+		levels = append(levels, q.Level)
+	}
+	return levels
+}
+
+// Line находит реплику курса и её сцену. Лишние вопросы не ищет: их не повторяют.
+func (c *Course) Line(id string) (*Scene, *Line) {
+	for _, s := range c.Scenes {
+		if i := s.Index(id); i >= 0 {
+			return s, &s.Lines[i]
+		}
+	}
+	return nil, nil
+}
+
+// Index - номер реплики в сцене или -1.
+func (s *Scene) Index(lineID string) int {
+	return slices.IndexFunc(s.Lines, func(l Line) bool { return l.ID == lineID })
+}
+
+// LoadAll загружает все курсы: каждая папка внутри dir - отдельный курс.
+func LoadAll(dir string) ([]*Course, error) {
+	entries, err := os.ReadDir(dir)
+	if err != nil {
+		return nil, err
+	}
+	var courses []*Course
+	for _, e := range entries {
+		if !e.IsDir() {
+			continue
+		}
+		c, err := Load(filepath.Join(dir, e.Name()))
+		if err != nil {
+			return nil, fmt.Errorf("курс %s: %w", e.Name(), err)
+		}
+		courses = append(courses, c)
+	}
+	if len(courses) == 0 {
+		return nil, fmt.Errorf("в папке %s нет ни одного курса", dir)
+	}
+	return courses, nil
+}
+
+func Load(dir string) (*Course, error) {
+	c := &Course{}
+	if err := readJSON(filepath.Join(dir, "pack.json"), c); err != nil {
+		return nil, err
+	}
+	if c.ID != filepath.Base(dir) {
+		return nil, fmt.Errorf("в pack.json id %q, а папка называется %q", c.ID, filepath.Base(dir))
+	}
+	for _, id := range c.SceneIDs {
+		s := &Scene{}
+		if err := readJSON(filepath.Join(dir, id+".json"), s); err != nil {
+			return nil, err
+		}
+		if s.ID != id {
+			return nil, fmt.Errorf("в %s.json указан id %q", id, s.ID)
+		}
+		c.Scenes = append(c.Scenes, s)
+	}
+	if err := validate(c); err != nil {
+		return nil, err
+	}
+	return c, nil
+}
+
+func readJSON(path string, v any) error {
+	f, err := os.Open(path)
+	if err != nil {
+		return err
+	}
+	defer f.Close()
+	d := json.NewDecoder(f)
+	d.DisallowUnknownFields() // опечатка в имени поля - тоже ошибка контента
+	if err := d.Decode(v); err != nil {
+		return fmt.Errorf("%s: %w", filepath.Base(path), err)
+	}
+	return nil
+}
+
+// validate собирает все ошибки сразу, чтобы не чинить их по одной.
+func validate(c *Course) error {
+	var errs []error
+	bad := func(format string, args ...any) { errs = append(errs, fmt.Errorf(format, args...)) }
+	required := func(where string, fields map[string]string) {
+		for name, value := range fields {
+			if strings.TrimSpace(value) == "" {
+				bad("%s: пустое поле %s", where, name)
+			}
+		}
+	}
+	traps := func(where string, m map[string]string) {
+		for key, hint := range m {
+			if w := check.Words(key); len(w) != 1 || w[0] != key {
+				bad("%s: ловушка %q должна быть одним словом в нижнем регистре", where, key)
+			}
+			if hint == "" {
+				bad("%s: у ловушки %q нет объяснения", where, key)
+			}
+		}
+	}
+	// Верный ответ не должен сам содержать ловушку или слово из родного языка.
+	accept := func(where string, answers []string, m map[string]string) {
+		for _, a := range answers {
+			if len(check.Words(a)) == 0 {
+				bad("%s: пустой вариант ответа", where)
+			} else if r := check.Answer(a, nil, m, c.Foreign); r.Verdict != check.Wrong {
+				bad("%s: в верном ответе %q слово %q помечено как %s", where, a, r.Word, r.Verdict)
+			}
+		}
+	}
+
+	required("pack.json", map[string]string{"target": c.Target, "native": c.Native, "name": c.Name, "about": c.About})
+	if len(c.Scenes) == 0 {
+		bad("pack.json: нет сцен")
+	}
+	if c.Foreign.Letters != "" && c.Foreign.LettersHint == "" {
+		bad("pack.json: у foreign.letters нет подсказки lettersHint")
+	}
+	traps("pack.json, foreign", c.Foreign.Words)
+	for key, w := range c.Words {
+		where := "слово " + key
+		required(where, map[string]string{"text": w.Text, "translation": w.Translation})
+		traps(where, w.Traps)
+		accept(where, w.Accept(), w.Traps)
+	}
+
+	used := map[string]bool{}
+	seenScene := map[string]bool{}
+	lineScene := map[string]string{} // id реплики -> сцена: по id реплику находят в повторении
+	for _, s := range c.Scenes {
+		if seenScene[s.ID] {
+			bad("сцена %s указана дважды", s.ID)
+		}
+		seenScene[s.ID] = true
+		required("сцена "+s.ID, map[string]string{"title": s.Title, "intro": s.Intro, "ending": s.Ending})
+		if !imageName.MatchString(s.Image) {
+			bad("сцена %s: image %q - нужно имя файла без пути и .svg", s.ID, s.Image)
+		}
+		lines := slices.Clone(s.Lines)
+		seenLevel := map[int]bool{}
+		for _, q := range s.Pressure {
+			if q.Level < suspicion.FirstQuestion || q.Level > suspicion.Max {
+				bad("сцена %s: у вопроса %s level %d, а нужен от %d до %d", s.ID, q.ID, q.Level, suspicion.FirstQuestion, suspicion.Max)
+			}
+			if seenLevel[q.Level] {
+				bad("сцена %s: на делении %d два вопроса", s.ID, q.Level)
+			}
+			seenLevel[q.Level] = true
+			if q.Next != "" {
+				bad("сцена %s: у pressure не бывает next, сцена продолжается с того же места", s.ID)
+			}
+			if slices.ContainsFunc(lines, func(l Line) bool { return l.ID == q.ID }) {
+				bad("сцена %s: id %s у pressure уже занят", s.ID, q.ID)
+			}
+			lines = append(lines, q.Line)
+		}
+		for i, l := range lines {
+			where := "реплика " + l.ID
+			required(where, map[string]string{"id": l.ID, "speaker": l.Speaker, "npc": l.NPC,
+				"npcTranslation": l.NPCTranslation, "task": l.Task})
+			if other, ok := lineScene[l.ID]; ok && other != s.ID {
+				bad("%s: такой id уже есть в сцене %s", where, other)
+			}
+			lineScene[l.ID] = s.ID
+			switch {
+			case i >= len(s.Lines):
+				if l.Situation != "" {
+					bad("%s: у pressure не бывает situation, этот вопрос не повторяют", where)
+				}
+			case strings.TrimSpace(l.Situation) == "":
+				bad("%s: пустое поле situation", where)
+			case strings.Contains(l.Situation, strings.TrimRight(l.Task, ".!?")):
+				bad("%s: в situation целиком стоит task, а готовой фразы там быть не должно", where)
+			}
+			if len(l.Accept) == 0 {
+				bad("%s: нет верных ответов", where)
+			}
+			traps(where, l.Traps)
+			accept(where, l.Accept, l.Traps)
+			for word, r := range l.Reactions {
+				if _, ok := l.Traps[word]; !ok {
+					bad("%s: реакция на %q, а такой ловушки в traps нет", where, word)
+				}
+				required(where+", реакция на "+word, map[string]string{"npc": r.NPC, "npcTranslation": r.NPCTranslation})
+			}
+			if len(l.Accept) > 0 && len(check.Words(l.Accept[0])) > 0 {
+				if err := l.checkTiles(); err != nil {
+					bad("%s: %v", where, err)
+				}
+			}
+			for _, key := range l.Words {
+				if _, ok := c.Words[key]; !ok {
+					bad("%s: слова %q нет в pack.json", where, key)
+				}
+				if i < len(s.Lines) { // лишний вопрос могут и не задать
+					used[key] = true
+				}
+			}
+		}
+		if err := s.order(); err != nil {
+			errs = append(errs, err)
+		}
+	}
+	for key := range c.Words {
+		if !used[key] {
+			bad("слово %s не встречается ни в одной реплике", key)
+		}
+	}
+	return errors.Join(errs...)
+}
+
+// checkTiles: лишняя плитка - одно слово, без повторов и не из самого ответа.
+func (l Line) checkTiles() error {
+	if len(l.ExtraTiles) == 0 {
+		return errors.New("нет лишних плиток extraTiles")
+	}
+	seen := map[string]bool{}
+	for _, t := range check.Words(l.Accept[0]) {
+		seen[t] = true
+	}
+	for _, t := range l.ExtraTiles {
+		w := check.Words(t)
+		if len(w) != 1 || !strings.EqualFold(w[0], t) {
+			return fmt.Errorf("плитка %q должна быть одним словом", t)
+		}
+		if seen[w[0]] {
+			return fmt.Errorf("плитка %q повторяется или уже есть в ответе", t)
+		}
+		seen[w[0]] = true
+	}
+	return nil
+}
+
+// order расставляет реплики по next, начиная с первой в файле.
+func (s *Scene) order() error {
+	if len(s.Lines) == 0 {
+		return fmt.Errorf("сцена %s: нет реплик", s.ID)
+	}
+	byID := map[string]Line{}
+	for _, l := range s.Lines {
+		if _, ok := byID[l.ID]; ok {
+			return fmt.Errorf("сцена %s: реплика %s указана дважды", s.ID, l.ID)
+		}
+		byID[l.ID] = l
+	}
+	var ordered []Line
+	for id := s.Lines[0].ID; id != ""; {
+		l, ok := byID[id]
+		if !ok {
+			return fmt.Errorf("сцена %s: next ведёт на %q, такой реплики нет или она уже была", s.ID, id)
+		}
+		delete(byID, id)
+		ordered = append(ordered, l)
+		id = l.Next
+	}
+	for id := range byID {
+		return fmt.Errorf("сцена %s: до реплики %s нельзя дойти", s.ID, id)
+	}
+	s.Lines = ordered
+	return nil
+}

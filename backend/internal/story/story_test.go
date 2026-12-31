@@ -1,0 +1,128 @@
+package story
+
+import (
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+
+	"zanur/internal/check"
+)
+
+func TestRealContent(t *testing.T) {
+	courses, err := LoadAll("../../content")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, c := range courses {
+		t.Logf("%s: сцен %d, слов %d", c.ID, len(c.Scenes), len(c.Words))
+	}
+}
+
+const pack = `{"id":"xx-yy","target":"xx","native":"yy","name":"N","about":"A",
+"foreign":{"letters":"q","lettersHint":"h","words":{}},
+"words":{"w":{"text":"foo","translation":"bar"}},"scenes":["s0"]}`
+
+const scene = `{"id":"s0","title":"T","image":"pic","intro":"I","ending":"E","lines":[
+{"id":"a","speaker":"S","npc":"N","npcTranslation":"NT","task":"T","situation":"SF","accept":["foo"],"traps":{"boo":"h","moo":"m"},"reactions":{"boo":{"npc":"R","npcTranslation":"RT"}},"words":["w"],"extraTiles":["boo"],"next":"b"},
+{"id":"b","speaker":"S","npc":"N","npcTranslation":"NT","task":"T","situation":"SB","accept":["bar"],"traps":{},"words":[],"extraTiles":["zoo"],"next":""}],
+"pressure":[{"level":2,"id":"p","speaker":"S","npc":"PN","npcTranslation":"NT","task":"T","accept":["baz"],"traps":{},"words":[],"extraTiles":["zoo"],"next":""},
+{"level":4,"id":"p4","speaker":"S","npc":"N","npcTranslation":"NT","task":"T","accept":["baz"],"traps":{},"words":[],"extraTiles":["zoo"],"next":""}]}`
+
+func TestValidate(t *testing.T) {
+	tests := []struct{ name, old, new, want string }{
+		{"всё верно", "", "", ""},
+		{"id не совпал с папкой", `"xx-yy"`, `"zz"`, "папка называется"},
+		{"неизвестное поле", `"speaker"`, `"speeker"`, "unknown field"},
+		{"неизвестное слово", `"words":["w"]`, `"words":["v"]`, "нет в pack.json"},
+		{"ловушка с большой буквы", `"boo"`, `"Boo"`, "в нижнем регистре"},
+		{"ловушка в верном ответе", `"boo"`, `"foo"`, "помечено как trap"},
+		{"чужая буква в верном ответе", `["bar"]`, `["qar"]`, "помечено как foreign"},
+		{"next в никуда", `"next":"b"`, `"next":"c"`, "next ведёт"},
+		{"петля", `"next":""`, `"next":"a"`, "next ведёт"},
+		{"недостижимая реплика", `"next":"b"`, `"next":""`, "нельзя дойти"},
+		{"нет перевода", `"translation":"bar"`, `"translation":""`, "пустое поле translation"},
+		{"рисунок с путём", `"pic"`, `"../pic.svg"`, "без пути"},
+		{"нет рисунка", `"pic"`, `""`, "без пути"},
+		{"нет лишних плиток", `["zoo"]`, `[]`, "нет лишних плиток"},
+		{"плитка из двух слов", `["zoo"]`, `["zoo loo"]`, "одним словом"},
+		{"плитка дважды", `["zoo"]`, `["zoo","Zoo"]`, "повторяется"},
+		{"плитка из ответа", `["zoo"]`, `["Bar"]`, "уже есть в ответе"},
+		{"реакция не на ловушку", `"reactions":{"boo"`, `"reactions":{"zoo"`, "такой ловушки"},
+		{"реакция без перевода", `"RT"`, `""`, "пустое поле npcTranslation"},
+		{"лишний вопрос без реплики", `"PN"`, `""`, "пустое поле npc"},
+		{"id лишнего вопроса занят", `"id":"p"`, `"id":"a"`, "уже занят"},
+		{"id двух вопросов совпал", `"id":"p4"`, `"id":"p"`, "уже занят"},
+		{"вопрос слишком рано", `"level":2`, `"level":1`, "нужен от 2 до 4"},
+		{"вопрос выше шкалы", `"level":4`, `"level":5`, "нужен от 2 до 4"},
+		{"два вопроса на делении", `"level":4`, `"level":2`, "два вопроса"},
+		{"лишний вопрос с next", `"accept":["baz"],"traps":{},"words":[],"extraTiles":["zoo"],"next":""`, `"accept":["baz"],"traps":{},"words":[],"extraTiles":["zoo"],"next":"b"`, "не бывает next"},
+		{"нет ситуации", `"SF"`, `" "`, "пустое поле situation"},
+		{"в ситуации готовая фраза", `"task":"T","situation":"SF"`, `"task":"Go.","situation":"Скажи Go"`, "готовой фразы"},
+		{"ситуация у лишнего вопроса", `"npc":"PN"`, `"situation":"S","npc":"PN"`, "не бывает situation"},
+		{"нет концовки", `"ending":"E"`, `"ending":""`, "пустое поле ending"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			dir := filepath.Join(t.TempDir(), "xx-yy")
+			if err := os.Mkdir(dir, 0o755); err != nil {
+				t.Fatal(err)
+			}
+			for name, text := range map[string]string{"pack.json": pack, "s0.json": scene} {
+				if tt.old != "" {
+					text = strings.Replace(text, tt.old, tt.new, 1)
+				}
+				if err := os.WriteFile(filepath.Join(dir, name), []byte(text), 0o644); err != nil {
+					t.Fatal(err)
+				}
+			}
+			_, err := Load(dir)
+			if tt.want == "" && err != nil {
+				t.Fatal(err)
+			}
+			if tt.want != "" && (err == nil || !strings.Contains(err.Error(), tt.want)) {
+				t.Errorf("ждали ошибку с %q, получили %v", tt.want, err)
+			}
+		})
+	}
+}
+
+func TestAnswerTiles(t *testing.T) {
+	l := Line{Accept: []string{"Мене звати Марко!", "Марко"}}
+	if got := strings.Join(l.AnswerTiles(), "|"); got != "мене|звати|Марко" {
+		t.Errorf("получили %s", got)
+	}
+}
+
+func TestCheckPrefersTrapWithReaction(t *testing.T) {
+	l := Line{
+		Accept:    []string{"Один тиждень"},
+		Traps:     map[string]string{"одну": "род", "неділю": "воскресенье"},
+		Reactions: map[string]Reaction{"неділю": {"Тільки в неділю?", "Только в воскресенье?"}},
+	}
+	for text, want := range map[string]string{"одну неділю": "неділю", "одну тиждень": "одну"} {
+		if got := l.Check(text, check.ForeignRules{}); got.Verdict != check.Trap || got.Word != want {
+			t.Errorf("%q: получили %+v", text, got)
+		}
+	}
+}
+
+// Реплику в повторении находят по id, поэтому в двух сценах он не повторяется.
+func TestLineIDsAreUniqueInCourse(t *testing.T) {
+	dir := filepath.Join(t.TempDir(), "xx-yy")
+	if err := os.Mkdir(dir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	for name, text := range map[string]string{
+		"pack.json": strings.Replace(pack, `["s0"]`, `["s0","s1"]`, 1),
+		"s0.json":   scene,
+		"s1.json":   strings.Replace(scene, `"id":"s0"`, `"id":"s1"`, 1),
+	} {
+		if err := os.WriteFile(filepath.Join(dir, name), []byte(text), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if _, err := Load(dir); err == nil || !strings.Contains(err.Error(), "уже есть в сцене s0") {
+		t.Errorf("получили %v", err)
+	}
+}
