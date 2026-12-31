@@ -1,0 +1,352 @@
+package web
+
+import (
+	"encoding/json"
+	"net/http"
+	"net/http/httptest"
+	"path/filepath"
+	"slices"
+	"strings"
+	"testing"
+	"time"
+
+	"zanur/internal/store"
+	"zanur/internal/story"
+)
+
+type client struct {
+	t   *testing.T
+	h   http.Handler
+	now time.Time
+}
+
+// newClient поднимает настоящий контент вместе с маленьким курсом из testdata.
+func newClient(t *testing.T) *client {
+	t.Helper()
+	var courses []*story.Course
+	for _, dir := range []string{"../../content", "testdata/content"} {
+		cs, err := story.LoadAll(dir)
+		if err != nil {
+			t.Fatal(err)
+		}
+		courses = append(courses, cs...)
+	}
+	st, err := store.Open(filepath.Join(t.TempDir(), "test.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { st.Close() })
+	c := &client{t: t, now: time.Date(2027, 1, 1, 12, 0, 0, 0, time.UTC)}
+	c.h = New(courses, st, func() time.Time { return c.now })
+	return c
+}
+
+func (c *client) raw(method, path, body string) (int, string) {
+	w := httptest.NewRecorder()
+	c.h.ServeHTTP(w, httptest.NewRequest(method, "/api/courses"+path, strings.NewReader(body)))
+	return w.Code, w.Body.String()
+}
+
+func call[T any](c *client, method, path, body string) T {
+	c.t.Helper()
+	var v T
+	code, text := c.raw(method, path, body)
+	if code != http.StatusOK {
+		c.t.Fatalf("%s %s: %d %s", method, path, code, text)
+	}
+	if err := json.Unmarshal([]byte(text), &v); err != nil {
+		c.t.Fatal(err)
+	}
+	return v
+}
+
+func answer(item, text string) string {
+	b, _ := json.Marshal(answerRequest{item, text})
+	return string(b)
+}
+
+// Второй курс работает на том же движке, и прогресс курсов не смешивается.
+func TestSecondCourse(t *testing.T) {
+	c := newClient(t)
+	if list := call[[]courseView](c, "GET", "", ""); len(list) != 2 {
+		t.Fatalf("курсов %d", len(list))
+	}
+
+	const path = "/en-ru/scenes/s0/answer"
+	if v := call[answerView](c, "POST", path, answer("s0_01", "хлеб")); v.Verdict != "foreign" || v.Answer != "" {
+		t.Errorf("кириллица: %+v", v)
+	}
+	if v := call[answerView](c, "POST", path, answer("s0_01", "some brad")); v.Verdict != "trap" {
+		t.Errorf("ловушка: %+v", v)
+	}
+	if v := call[answerView](c, "POST", path, answer("s0_01", "some bread")); v.Verdict != "correct" || v.Answer != "Some bread" {
+		t.Errorf("верный ответ: %+v", v)
+	}
+	if v := call[sceneView](c, "GET", "/en-ru/scenes/s0", ""); !v.Finished || v.Ending == "" || v.Line != nil {
+		t.Errorf("сцена не закончилась: %+v", v)
+	}
+
+	// В украинском курсе тоже есть s0 и s0_01, но он не сдвинулся.
+	uk := call[homeView](c, "GET", "/uk-ru/home", "")
+	if uk.Due != 0 || uk.Scenes[0].Started || uk.Scenes[0].Line != 1 {
+		t.Errorf("прогресс смешался: %+v", uk)
+	}
+
+	r := call[reviewView](c, "GET", "/en-ru/review", "")
+	if r.Left != 1 || r.Card == nil || r.Card.Word != "bread" {
+		t.Fatalf("повторение: %+v", r)
+	}
+	if v := call[answerView](c, "POST", "/en-ru/review/answer", answer("bread", "Bread")); v.Verdict != "correct" {
+		t.Errorf("повторение: %+v", v)
+	}
+	if r := call[reviewView](c, "GET", "/en-ru/review", ""); r.Left != 0 {
+		t.Errorf("слово не ушло: %+v", r)
+	}
+	c.now = c.now.AddDate(0, 1, 0)
+	if r := call[reviewView](c, "GET", "/en-ru/review", ""); r.Left != 1 {
+		t.Errorf("слово не вернулось через месяц: %+v", r)
+	}
+}
+
+// Каждую сцену настоящего курса можно пройти до конца, слова попадают в повторение.
+func TestWalkRealScenes(t *testing.T) {
+	c := newClient(t)
+	courses, err := story.LoadAll("../../content")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, course := range courses {
+		for _, sc := range course.Scenes {
+			base := "/" + course.ID + "/scenes/" + sc.ID
+			for i, l := range sc.Lines {
+				v := call[sceneView](c, "GET", base, "")
+				if v.Number != i+1 || v.Line == nil || v.Line.ID != l.ID {
+					t.Fatalf("%s: ждали %s, получили %+v", base, l.ID, v)
+				}
+				call[answerView](c, "POST", base+"/answer", answer(l.ID, l.Accept[0]))
+			}
+			if v := call[sceneView](c, "GET", base, ""); !v.Finished {
+				t.Errorf("%s не закончилась", base)
+			}
+		}
+		if h := call[homeView](c, "GET", "/"+course.ID+"/home", ""); h.Due != len(course.Words) {
+			t.Errorf("%s: к повторению %d слов из %d", course.ID, h.Due, len(course.Words))
+		}
+	}
+}
+
+func TestTilesAndNewWords(t *testing.T) {
+	c := newClient(t)
+	v := call[sceneView](c, "GET", "/en-ru/scenes/s0", "")
+	if v.Image != "shop" {
+		t.Errorf("рисунок: %q", v.Image)
+	}
+	slices.Sort(v.Line.Tiles)
+	if got := strings.Join(v.Line.Tiles, "|"); got != "brad|bread|some|хлеб" {
+		t.Errorf("плитки: %s", got)
+	}
+	if want := []newWord{{"bread", "хлеб"}}; !slices.Equal(v.Line.NewWords, want) {
+		t.Errorf("новые слова: %v", v.Line.NewWords)
+	}
+	// Слово уже в карточках, при втором прохождении оно не новое.
+	call[answerView](c, "POST", "/en-ru/scenes/s0/answer", answer("s0_01", "some bread"))
+	call[struct{}](c, "POST", "/en-ru/scenes/s0/restart", "")
+	if v = call[sceneView](c, "GET", "/en-ru/scenes/s0", ""); v.Line.NewWords == nil || len(v.Line.NewWords) != 0 {
+		t.Errorf("слово всё ещё новое: %v", v.Line.NewWords)
+	}
+}
+
+// Порядок плиток меняется, иначе по нему можно узнать ответ.
+func TestTilesAreShuffled(t *testing.T) {
+	c := newClient(t)
+	orders := map[string]bool{}
+	for range 50 {
+		orders[strings.Join(call[sceneView](c, "GET", "/uk-ru/scenes/s0", "").Line.Tiles, "|")] = true
+	}
+	if len(orders) < 2 {
+		t.Error("плитки всегда в одном порядке")
+	}
+}
+
+// До верного ответа в браузер не уходят ни готовые ответы, ни ловушки, ни список лишних плиток.
+func TestAnswersDoNotLeak(t *testing.T) {
+	c := newClient(t)
+	_, body := c.raw("GET", "/en-ru/scenes/s0", "")
+	for _, secret := range []string{"Some bread", "accept", "traps", "extraTiles", "это имя"} {
+		if strings.Contains(body, secret) {
+			t.Errorf("в сцене видно %q: %s", secret, body)
+		}
+	}
+	for _, text := range []string{"some brod", "water"} {
+		_, body = c.raw("POST", "/en-ru/scenes/s0/answer", answer("s0_01", text))
+		if strings.Contains(strings.ToLower(body), "bread") {
+			t.Errorf("%q: виден ответ: %s", text, body)
+		}
+	}
+	// «А це ваша валіза?» содержит ответ, поэтому реплика в повторении скрыта.
+	uk := newClient(t)
+	for _, id := range []string{"s0_01", "s0_02", "s0_03", "s0_04"} {
+		uk.raw("POST", "/uk-ru/scenes/s0/reveal", answer(id, ""))
+	}
+	for {
+		r := call[reviewView](uk, "GET", "/uk-ru/review", "")
+		if r.Card == nil {
+			t.Fatal("валіза не попала в повторение")
+		}
+		if r.Card.Word == "valiza" {
+			if r.Card.NPC != "" {
+				t.Errorf("реплика выдаёт ответ: %q", r.Card.NPC)
+			}
+			break
+		}
+		uk.raw("POST", "/uk-ru/review/reveal", answer(r.Card.Word, ""))
+	}
+}
+
+func TestRevealAndRestart(t *testing.T) {
+	c := newClient(t)
+	v := call[map[string]string](c, "POST", "/uk-ru/scenes/s0/reveal", answer("s0_01", ""))
+	if v["answer"] != "Добрий вечір" {
+		t.Errorf("ответ: %v", v)
+	}
+	if s := call[sceneView](c, "GET", "/uk-ru/scenes/s0", ""); s.Number != 2 {
+		t.Errorf("история не пошла дальше: %+v", s)
+	}
+	// Повторный запрос по пройденной реплике ничего не сдвигает.
+	if code, _ := c.raw("POST", "/uk-ru/scenes/s0/reveal", answer("s0_01", "")); code != http.StatusConflict {
+		t.Errorf("код %d", code)
+	}
+	call[struct{}](c, "POST", "/uk-ru/scenes/s0/restart", "")
+	if s := call[sceneView](c, "GET", "/uk-ru/scenes/s0", ""); s.Number != 1 {
+		t.Errorf("сцена не началась заново: %+v", s)
+	}
+	if h := call[homeView](c, "GET", "/uk-ru/home", ""); h.Due != 1 {
+		t.Errorf("слова пропали после перезапуска: %+v", h)
+	}
+}
+
+// Слово, в котором ошибся, возвращается раньше, даже если потом исправился.
+// Опечатка на расписание не влияет.
+func TestReviewMistakeComesBackSooner(t *testing.T) {
+	dueAfterDay := func(first string) int {
+		c := newClient(t)
+		c.raw("POST", "/en-ru/scenes/s0/reveal", answer("s0_01", ""))
+		call[answerView](c, "POST", "/en-ru/review/answer", answer("bread", first))
+		call[answerView](c, "POST", "/en-ru/review/answer", answer("bread", "bread"))
+		c.now = c.now.AddDate(0, 0, 1)
+		return call[reviewView](c, "GET", "/en-ru/review", "").Left
+	}
+	if dueAfterDay("water") != 1 {
+		t.Error("после ошибки слово должно вернуться завтра")
+	}
+	if dueAfterDay("braed") != 0 {
+		t.Error("после опечатки слово не должно возвращаться завтра")
+	}
+}
+
+func TestBadRequests(t *testing.T) {
+	c := newClient(t)
+	tests := []struct {
+		method, path, body string
+		code               int
+	}{
+		{"GET", "/xx/home", "", 404},
+		{"GET", "/uk-ru/scenes/nope", "", 404},
+		{"POST", "/uk-ru/scenes/s0/answer", "{", 400},
+		{"POST", "/uk-ru/scenes/s0/answer", answer("s0_01", " ?! "), 400},
+		{"POST", "/uk-ru/scenes/s0/answer", answer("s0_01", strings.Repeat("я", 301)), 400},
+		{"POST", "/uk-ru/scenes/s0/answer", answer("s0_05", "так"), 409},
+		{"POST", "/uk-ru/review/answer", answer("tak", "так"), 409},
+	}
+	for _, tt := range tests {
+		if code, body := c.raw(tt.method, tt.path, tt.body); code != tt.code {
+			t.Errorf("%s %s: %d вместо %d: %s", tt.method, tt.path, code, tt.code, body)
+		}
+	}
+}
+
+func TestSuspicionInScene(t *testing.T) {
+	c := newClient(t)
+	const base = "/en-ru/scenes/s0"
+	say := func(item, text string) sceneAnswerView {
+		t.Helper()
+		return call[sceneAnswerView](c, "POST", base+"/answer", answer(item, text))
+	}
+	scene := func() sceneView { t.Helper(); return call[sceneView](c, "GET", base, "") }
+
+	if v := say("s0_01", "some brad"); v.Suspicion != 1 || v.Reaction == nil || v.Reaction.NPC != "Who is Brad?" {
+		t.Fatalf("реакция на ловушку: %+v", v)
+	}
+	// Два слова на родном языке в одном ответе - всё равно +1.
+	if v := say("s0_01", "немного хлеба"); v.Suspicion != 2 || v.Reaction != nil || v.Pressure {
+		t.Fatalf("родной язык: %+v", v)
+	}
+	if v := say("s0_01", "water"); v.Suspicion != 2 {
+		t.Fatalf("неверный ответ: %+v", v)
+	}
+	if s := scene(); s.Suspicion != 2 || s.Line.ID != "s0_01" {
+		t.Fatalf("шкала не сохранилась: %+v", s)
+	}
+	say("s0_01", "хлеб")
+	if v := say("s0_01", "хлеб"); v.Suspicion != 4 || !v.Pressure {
+		t.Fatalf("шкала полная: %+v", v)
+	}
+
+	// Лишний вопрос вместо реплики. На саму реплику пока не ответить.
+	if s := scene(); s.Line.ID != "s0_pressure" || s.Number != 1 || s.Suspicion != 4 {
+		t.Fatalf("лишний вопрос: %+v", s)
+	}
+	if code, _ := c.raw("POST", base+"/answer", answer("s0_01", "bread")); code != http.StatusConflict {
+		t.Errorf("код %d", code)
+	}
+	if v := say("s0_pressure", "канада"); v.Suspicion != 4 || v.Pressure {
+		t.Errorf("ошибка на лишнем вопросе: %+v", v)
+	}
+	if v := say("s0_pressure", "from Canada"); v.Verdict != "correct" || v.Suspicion != 2 {
+		t.Errorf("верно на лишний вопрос: %+v", v)
+	}
+
+	// Вернулись на то же место, второй раз не спрашивают.
+	if s := scene(); s.Finished || s.Line.ID != "s0_01" {
+		t.Fatalf("не то место: %+v", s)
+	}
+	for range 3 {
+		if v := say("s0_01", "хлеб"); v.Pressure {
+			t.Fatalf("вопрос задан второй раз: %+v", v)
+		}
+	}
+	if v := say("s0_01", "bread"); v.Suspicion != 4 {
+		t.Errorf("верно не с первой попытки: %+v", v)
+	}
+	if s := scene(); !s.Finished {
+		t.Errorf("история оборвалась: %+v", s)
+	}
+
+	call[struct{}](c, "POST", base+"/restart", "")
+	if s := scene(); s.Suspicion != 0 {
+		t.Errorf("шкала не обнулилась: %+v", s)
+	}
+	for range 3 {
+		say("s0_01", "хлеб")
+	}
+	if v := say("s0_01", "хлеб"); !v.Pressure {
+		t.Error("в новом прохождении вопрос должен быть снова")
+	}
+	// «Показать ответ» на лишнем вопросе тоже ведёт дальше, шкала остаётся.
+	call[map[string]string](c, "POST", base+"/reveal", answer("s0_pressure", ""))
+	if s := scene(); s.Line.ID != "s0_01" || s.Suspicion != 4 {
+		t.Errorf("после показа ответа: %+v", s)
+	}
+}
+
+func TestFirstTryLowersSuspicion(t *testing.T) {
+	c := newClient(t)
+	const path = "/uk-ru/scenes/s0/answer"
+	call[sceneAnswerView](c, "POST", path, answer("s0_01", "добрый вечер"))
+	if v := call[sceneAnswerView](c, "POST", path, answer("s0_01", "добрий вечір")); v.Suspicion != 1 {
+		t.Errorf("исправился: %+v", v)
+	}
+	if v := call[sceneAnswerView](c, "POST", path, answer("s0_02", "так")); v.Suspicion != 0 {
+		t.Errorf("с первой попытки: %+v", v)
+	}
+}
