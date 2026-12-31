@@ -4,16 +4,17 @@ import Tiles from './Tiles'
 
 type Props = {
   course: Course
-  base: string // "/scenes/s0" или "/review"
+  base: string // "/scenes/s0", "/review" или "/review/lines"
   item: string // реплика или слово, на которое отвечаем
   tiles?: string[] // если есть, ответ можно собрать из плиток
+  free?: boolean // подсказки нет: неузнанный ответ не считаем ошибкой
   onChecked?: (checked: Checked) => void // сцена меняет шкалу и реплику персонажа
   onNext: () => void
 }
 
 // Поле ответа, разбор ошибки и переход дальше. Общее для сцены и повторения.
 // Для новой реплики компонент создаётся заново (key в родителе), поэтому поле само очищается.
-export default function AnswerForm({ course, base, item, tiles, onChecked, onNext }: Props) {
+export default function AnswerForm({ course, base, item, tiles, free, onChecked, onNext }: Props) {
   const [typed, setTyped] = useState('')
   const [picked, setPicked] = useState<number[]>([])
   // Выбор «Написать самому» помним и для следующих реплик.
@@ -129,7 +130,7 @@ export default function AnswerForm({ course, base, item, tiles, onChecked, onNex
         </>
       )}
 
-      <div ref={feedback} aria-live="polite">{checked && <Mistake checked={checked} />}</div>
+      <div ref={feedback} aria-live="polite">{checked && <Mistake checked={checked} free={free} />}</div>
       {error && <p role="alert">{error}</p>}
 
       <button disabled={!text.trim()}>{checked ? 'Исправить' : 'Ответить'}</button>
@@ -150,7 +151,7 @@ export default function AnswerForm({ course, base, item, tiles, onChecked, onNex
   )
 }
 
-function Mistake({ checked }: { checked: Checked }) {
+function Mistake({ checked, free }: { checked: Checked; free?: boolean }) {
   switch (checked.verdict) {
     case 'foreign':
       return (
@@ -174,6 +175,14 @@ function Mistake({ checked }: { checked: Checked }) {
         </div>
       )
     default:
+      if (free) {
+        return (
+          <div className="result">
+            <h3>Не узнаю этот ответ</h3>
+            <p>Может быть, так тоже можно сказать. Попробуй иначе или посмотри наш вариант.</p>
+          </div>
+        )
+      }
       return (
         <div className="result">
           <h3>Пока не то</h3>

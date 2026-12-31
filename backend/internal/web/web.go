@@ -47,6 +47,8 @@ func New(courses []*story.Course, st *store.Store, now func() time.Time) http.Ha
 	mux.HandleFunc("GET "+c+"/review", s.course(s.review))
 	mux.HandleFunc("POST "+c+"/review/answer", s.course(s.reviewAnswer))
 	mux.HandleFunc("POST "+c+"/review/reveal", s.course(s.reviewReveal))
+	mux.HandleFunc("POST "+c+"/review/lines/answer", s.course(s.lineAnswer))
+	mux.HandleFunc("POST "+c+"/review/lines/reveal", s.course(s.lineReveal))
 	// Чужой сайт, открытый в том же браузере, не сможет менять прогресс.
 	return http.NewCrossOriginProtection().Handler(mux)
 }
@@ -122,8 +124,12 @@ func (s *server) home(c *story.Course, _ *http.Request) (any, error) {
 		}
 		v.Scenes = append(v.Scenes, homeScene{sc.ID, sc.Title, current(sc, p) + 1, len(sc.Lines), p.Line != "", p.Finished})
 	}
-	due, err := s.due(c)
-	v.Due = len(due)
+	words, err := s.due(c)
+	if err != nil {
+		return nil, err
+	}
+	lines, err := s.dueLines(c)
+	v.Due = len(words) + len(lines)
 	return v, err
 }
 
@@ -283,10 +289,10 @@ func (s *server) sceneAnswer(c *story.Course, r *http.Request) (any, error) {
 	}
 	if v.Verdict == check.Correct {
 		v.Answer = l.Accept[0]
-		return v, s.advance(c, sc, p, next)
+		return v, s.advance(c, sc, p, next, !p.Failed)
 	}
 	p.Line, p.State = sc.Lines[current(sc, p)].ID, next
-	return v, s.store.SaveProgress(c.ID, sc.ID, p, nil, s.now())
+	return v, s.store.SaveProgress(c.ID, sc.ID, p, nil, nil, s.now())
 }
 
 func (s *server) sceneReveal(c *story.Course, r *http.Request) (any, error) {
@@ -301,11 +307,12 @@ func (s *server) sceneReveal(c *story.Course, r *http.Request) (any, error) {
 	if err := s.log(c, "scene", l.ID, "", "revealed"); err != nil {
 		return nil, err
 	}
-	return map[string]string{"answer": l.Accept[0]}, s.advance(c, sc, p, p.Revealed())
+	return map[string]string{"answer": l.Accept[0]}, s.advance(c, sc, p, p.Revealed(), false)
 }
 
-// advance ведёт историю дальше. После лишнего вопроса сцена остаётся на той же реплике.
-func (s *server) advance(c *story.Course, sc *story.Scene, p store.Progress, next suspicion.State) error {
+// advance ведёт историю дальше, а пройденная реплика становится карточкой повторения.
+// firstTry: ответил сам и без ошибок. После лишнего вопроса сцена остаётся на той же реплике.
+func (s *server) advance(c *story.Course, sc *story.Scene, p store.Progress, next suspicion.State, firstTry bool) error {
 	l := currentLine(sc, p)
 	to := store.Progress{Line: sc.Lines[current(sc, p)].ID, State: next}
 	switch {
@@ -315,7 +322,11 @@ func (s *server) advance(c *story.Course, sc *story.Scene, p store.Progress, nex
 	default:
 		to.Line = l.Next
 	}
-	return s.store.SaveProgress(c.ID, sc.ID, to, l.Words, s.now())
+	var lines []store.LineCard
+	if p.Asking == 0 {
+		lines = append(lines, store.LineCard{ID: l.ID, Line: review.NewLine(firstTry, s.now())})
+	}
+	return s.store.SaveProgress(c.ID, sc.ID, to, l.Words, lines, s.now())
 }
 
 func (s *server) sceneRestart(c *story.Course, r *http.Request) (any, error) {
@@ -326,9 +337,23 @@ func (s *server) sceneRestart(c *story.Course, r *http.Request) (any, error) {
 	return struct{}{}, s.store.Restart(c.ID, sc.ID)
 }
 
+// reviewView - что повторить сейчас: слово или реплику. Сначала идут слова, из них собираются фразы.
 type reviewView struct {
-	Left int       `json:"left"`
-	Card *cardView `json:"card,omitempty"`
+	Left int           `json:"left"`
+	Card *cardView     `json:"card,omitempty"`
+	Line *lineCardView `json:"line,omitempty"`
+}
+
+// lineCardView - реплика на повторении. Чем выше ступень, тем меньше подсказки уходит в браузер.
+type lineCardView struct {
+	ID             string `json:"id"`
+	Stage          string `json:"stage"`
+	Scene          string `json:"scene"`
+	Speaker        string `json:"speaker"`
+	NPC            string `json:"npc"`
+	NPCTranslation string `json:"npcTranslation"`
+	Task           string `json:"task,omitempty"`      // только на первой ступени
+	Situation      string `json:"situation,omitempty"` // только на второй
 }
 
 type cardView struct {
@@ -353,11 +378,90 @@ func (s *server) review(c *story.Course, _ *http.Request) (any, error) {
 	if err != nil {
 		return nil, err
 	}
-	v := reviewView{Left: len(cards)}
-	if len(cards) > 0 {
+	lines, err := s.dueLines(c)
+	if err != nil {
+		return nil, err
+	}
+	v := reviewView{Left: len(cards) + len(lines)}
+	switch {
+	case len(cards) > 0:
 		v.Card = newCardView(c, cards[0].Word)
+	case len(lines) > 0:
+		v.Line = newLineCardView(c, lines[0])
 	}
 	return v, nil
+}
+
+func newLineCardView(c *story.Course, card store.LineCard) *lineCardView {
+	sc, l := c.Line(card.ID)
+	v := &lineCardView{ID: l.ID, Stage: card.Stage.Name(), Scene: sc.Title,
+		Speaker: l.Speaker, NPC: l.NPC, NPCTranslation: l.NPCTranslation}
+	switch card.Stage {
+	case review.Translation:
+		v.Task = l.Task
+	case review.Situation:
+		v.Situation = l.Situation
+	}
+	return v
+}
+
+// dueLines - реплики, которые пора повторить. Убранные из курса пропускаем.
+func (s *server) dueLines(c *story.Course) ([]store.LineCard, error) {
+	cards, err := s.store.DueLines(c.ID, s.now())
+	return slices.DeleteFunc(cards, func(card store.LineCard) bool {
+		_, l := c.Line(card.ID)
+		return l == nil
+	}), err
+}
+
+func (s *server) dueLine(c *story.Course, id string) (store.LineCard, *story.Line, error) {
+	cards, err := s.dueLines(c)
+	if err != nil {
+		return store.LineCard{}, nil, err
+	}
+	for _, card := range cards {
+		if card.ID == id {
+			_, l := c.Line(id)
+			return card, l, nil
+		}
+	}
+	return store.LineCard{}, nil, httpError{http.StatusConflict, "Эта реплика уже повторена. Обнови страницу."}
+}
+
+func (s *server) lineAnswer(c *story.Course, r *http.Request) (any, error) {
+	req, err := readAnswer(r, true)
+	if err != nil {
+		return nil, err
+	}
+	card, l, err := s.dueLine(c, req.Item)
+	if err != nil {
+		return nil, err
+	}
+	v := answerView{Result: l.Check(req.Text, c.Foreign)}
+	if v.Verdict == check.Correct {
+		v.Answer = l.Accept[0]
+	}
+	if err := s.log(c, "line_"+card.Stage.Name(), l.ID, req.Text, string(v.Verdict)); err != nil {
+		return nil, err
+	}
+	card.Line = card.Answered(v.Verdict, s.now())
+	return v, s.store.SaveLine(c.ID, card)
+}
+
+func (s *server) lineReveal(c *story.Course, r *http.Request) (any, error) {
+	req, err := readAnswer(r, false)
+	if err != nil {
+		return nil, err
+	}
+	card, l, err := s.dueLine(c, req.Item)
+	if err != nil {
+		return nil, err
+	}
+	if err := s.log(c, "line_"+card.Stage.Name(), l.ID, "", "revealed"); err != nil {
+		return nil, err
+	}
+	card.Line = card.Revealed(s.now())
+	return map[string]string{"answer": l.Accept[0]}, s.store.SaveLine(c.ID, card)
 }
 
 // newCardView напоминает, где слово встретилось. Реплику с самим ответом внутри не показываем.

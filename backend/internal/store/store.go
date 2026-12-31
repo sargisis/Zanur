@@ -33,7 +33,7 @@ CREATE TABLE IF NOT EXISTS cards (
 CREATE TABLE IF NOT EXISTS answers (
 	id      INTEGER PRIMARY KEY,
 	course  TEXT NOT NULL,
-	kind    TEXT NOT NULL,               -- scene или review
+	kind    TEXT NOT NULL,               -- scene, review или line_<ступень>
 	item    TEXT NOT NULL,               -- id реплики или ключ слова
 	text    TEXT NOT NULL,
 	verdict TEXT NOT NULL,
@@ -50,6 +50,16 @@ var migrations = []string{
 	// Вопросов стало несколько: asking и asked теперь хранят деление шкалы. Прежний вопрос был на 4.
 	`ALTER TABLE progress ADD COLUMN paused INTEGER NOT NULL DEFAULT 0;
 	 UPDATE progress SET asking = asking * 4, asked = asked * 4;`,
+	// Пройденные реплики повторяются по ступеням.
+	`CREATE TABLE line_cards (
+		course TEXT NOT NULL,
+		line   TEXT NOT NULL,
+		stage  INTEGER NOT NULL,           -- review.Stage: 0 перевод, 1 ситуация, 2 без подсказки
+		due    INTEGER NOT NULL,
+		failed INTEGER NOT NULL DEFAULT 0,
+		fsrs   TEXT NOT NULL,
+		PRIMARY KEY (course, line)
+	);`,
 }
 
 type Store struct{ db *sql.DB }
@@ -64,6 +74,12 @@ type Card struct {
 	Word   string
 	Failed bool
 	FSRS   review.Card
+}
+
+// LineCard - карточка пройденной реплики.
+type LineCard struct {
+	ID string
+	review.Line
 }
 
 type Answer struct {
@@ -123,9 +139,9 @@ func (s *Store) Progress(course, scene string) (Progress, error) {
 	return p, err
 }
 
-// SaveProgress сохраняет место в сцене и заводит карточки новых слов: либо всё, либо ничего.
-// Уже знакомые слова не трогает, их расписание идёт своим чередом.
-func (s *Store) SaveProgress(course, scene string, p Progress, words []string, now time.Time) error {
+// SaveProgress сохраняет место в сцене и заводит карточки новых слов и реплик: либо всё, либо ничего.
+// Уже знакомые не трогает, их расписание идёт своим чередом.
+func (s *Store) SaveProgress(course, scene string, p Progress, words []string, lines []LineCard, now time.Time) error {
 	tx, err := s.db.Begin()
 	if err != nil {
 		return err
@@ -146,6 +162,16 @@ func (s *Store) SaveProgress(course, scene string, p Progress, words []string, n
 		}
 		if _, err := tx.Exec(`INSERT INTO cards (course, word, due, fsrs) VALUES (?, ?, ?, ?)
 			ON CONFLICT DO NOTHING`, course, w, now.Unix(), card); err != nil {
+			return err
+		}
+	}
+	for _, l := range lines {
+		card, err := json.Marshal(l.FSRS)
+		if err != nil {
+			return err
+		}
+		if _, err := tx.Exec(`INSERT INTO line_cards (course, line, stage, due, fsrs) VALUES (?, ?, ?, ?, ?)
+			ON CONFLICT DO NOTHING`, course, l.ID, l.Stage, l.FSRS.Due.Unix(), card); err != nil {
 			return err
 		}
 	}
@@ -211,5 +237,38 @@ func (s *Store) SaveCard(course string, c Card) error {
 	}
 	_, err = s.db.Exec(`UPDATE cards SET due = ?, failed = ?, fsrs = ? WHERE course = ? AND word = ?`,
 		c.FSRS.Due.Unix(), c.Failed, data, course, c.Word)
+	return err
+}
+
+// DueLines - реплики курса, которые пора повторить, самые просроченные первыми.
+func (s *Store) DueLines(course string, now time.Time) ([]LineCard, error) {
+	rows, err := s.db.Query(`SELECT line, stage, failed, fsrs FROM line_cards WHERE course = ? AND due <= ?
+		ORDER BY due, rowid`, course, now.Unix())
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var cards []LineCard
+	for rows.Next() {
+		var c LineCard
+		var data []byte
+		if err := rows.Scan(&c.ID, &c.Stage, &c.Failed, &data); err != nil {
+			return nil, err
+		}
+		if err := json.Unmarshal(data, &c.FSRS); err != nil {
+			return nil, err
+		}
+		cards = append(cards, c)
+	}
+	return cards, rows.Err()
+}
+
+func (s *Store) SaveLine(course string, c LineCard) error {
+	data, err := json.Marshal(c.FSRS)
+	if err != nil {
+		return err
+	}
+	_, err = s.db.Exec(`UPDATE line_cards SET stage = ?, due = ?, failed = ?, fsrs = ? WHERE course = ? AND line = ?`,
+		c.Stage, c.FSRS.Due.Unix(), c.Failed, data, course, c.ID)
 	return err
 }

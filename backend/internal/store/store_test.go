@@ -32,7 +32,7 @@ func TestOldDatabaseKeepsProgress(t *testing.T) {
 			t.Fatalf("получили %+v, ждали %+v (%v)", got, want, err)
 		}
 		want.State = suspicion.State{Level: 3, Failed: true, Asking: 3, Asked: 3, Paused: true}
-		if err := s.SaveProgress("c", "s", want, nil, time.Now()); err != nil {
+		if err := s.SaveProgress("c", "s", want, nil, nil, time.Now()); err != nil {
 			t.Fatal(err)
 		}
 		s.Close()

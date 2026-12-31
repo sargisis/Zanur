@@ -104,7 +104,7 @@ func TestSecondCourse(t *testing.T) {
 		t.Errorf("слово не ушло: %+v", r)
 	}
 	c.now = c.now.AddDate(0, 1, 0)
-	if r := call[reviewView](c, "GET", "/en-ru/review", ""); r.Left != 1 {
+	if r := call[reviewView](c, "GET", "/en-ru/review", ""); r.Card == nil {
 		t.Errorf("слово не вернулось через месяц: %+v", r)
 	}
 }
@@ -229,18 +229,18 @@ func TestRevealAndRestart(t *testing.T) {
 // Слово, в котором ошибся, возвращается раньше, даже если потом исправился.
 // Опечатка на расписание не влияет.
 func TestReviewMistakeComesBackSooner(t *testing.T) {
-	dueAfterDay := func(first string) int {
+	dueAfterDay := func(first string) bool {
 		c := newClient(t)
 		c.raw("POST", "/en-ru/scenes/s0/reveal", answer("s0_01", ""))
 		call[answerView](c, "POST", "/en-ru/review/answer", answer("bread", first))
 		call[answerView](c, "POST", "/en-ru/review/answer", answer("bread", "bread"))
 		c.now = c.now.AddDate(0, 0, 1)
-		return call[reviewView](c, "GET", "/en-ru/review", "").Left
+		return call[reviewView](c, "GET", "/en-ru/review", "").Card != nil
 	}
-	if dueAfterDay("water") != 1 {
+	if !dueAfterDay("water") {
 		t.Error("после ошибки слово должно вернуться завтра")
 	}
-	if dueAfterDay("braed") != 0 {
+	if dueAfterDay("braed") {
 		t.Error("после опечатки слово не должно возвращаться завтра")
 	}
 }
@@ -393,5 +393,87 @@ func TestFirstTryLowersSuspicion(t *testing.T) {
 	}
 	if v := call[sceneAnswerView](c, "POST", path, answer("s0_02", "так")); v.Suspicion != 0 {
 		t.Errorf("с первой попытки: %+v", v)
+	}
+}
+
+// Реплика проходит все ступени, и каждая отдаёт в браузер только свою подсказку.
+func TestLineStages(t *testing.T) {
+	c := newClient(t)
+	call[answerView](c, "POST", "/en-ru/scenes/s0/answer", answer("s0_01", "water"))
+	call[answerView](c, "POST", "/en-ru/scenes/s0/answer", answer("s0_01", "some bread"))
+	call[answerView](c, "POST", "/en-ru/review/answer", answer("bread", "bread"))
+	if r := call[reviewView](c, "GET", "/en-ru/review", ""); r.Left != 0 {
+		t.Fatalf("реплика должна ждать до завтра: %+v", r)
+	}
+
+	say := func(text string) answerView {
+		t.Helper()
+		return call[answerView](c, "POST", "/en-ru/review/lines/answer", answer("s0_01", text))
+	}
+	// wait ждёт, пока реплика вернётся, а слово, если оно мешает, повторяет.
+	wait := func(stage, task, situation string) {
+		t.Helper()
+		c.now = c.now.AddDate(0, 3, 0)
+		if r := call[reviewView](c, "GET", "/en-ru/review", ""); r.Card != nil {
+			call[answerView](c, "POST", "/en-ru/review/answer", answer("bread", "bread"))
+		}
+		if h := call[homeView](c, "GET", "/en-ru/home", ""); h.Due != 1 {
+			t.Fatalf("на главной к повторению %d", h.Due)
+		}
+		l := call[reviewView](c, "GET", "/en-ru/review", "").Line
+		if l == nil || l.Stage != stage || l.Task != task || l.Situation != situation || l.NPC == "" {
+			t.Fatalf("ждали %s, получили %+v", stage, l)
+		}
+	}
+	const task, situation = "Немного хлеба.", "Дома нечего намазать маслом."
+
+	wait("translation", task, "") // в сцене ошибся
+	if v := say("some bread"); v.Verdict != "correct" || v.Answer != "Some bread" {
+		t.Errorf("верный ответ: %+v", v)
+	}
+	if code, _ := c.raw("POST", "/en-ru/review/lines/answer", answer("s0_01", "bread")); code != http.StatusConflict {
+		t.Errorf("второй раз за день: код %d", code)
+	}
+	wait("situation", "", situation)
+	say("bread")
+	wait("free", "", "")
+	if v := say("water"); v.Verdict != "wrong" || v.Answer != "" {
+		t.Errorf("неузнанный ответ: %+v", v)
+	}
+	if v := call[map[string]string](c, "POST", "/en-ru/review/lines/reveal", answer("s0_01", "")); v["answer"] != "Some bread" {
+		t.Errorf("показать ответ: %v", v)
+	}
+	wait("free", "", "") // без последствий
+	say("brad")
+	say("bread")
+	wait("situation", "", situation) // ловушка опустила на ступень
+}
+
+// С первой попытки реплика начинает сразу с ситуации. Лишний вопрос карточкой не становится.
+func TestFirstTryStartsFromSituation(t *testing.T) {
+	c := newClient(t)
+	const path = "/uk-ru/scenes/s0/"
+	call[answerView](c, "POST", path+"answer", answer("s0_01", "добрий вечір"))
+	call[answerView](c, "POST", path+"answer", answer("s0_02", "да"))
+	call[answerView](c, "POST", path+"answer", answer("s0_02", "нет"))
+	call[answerView](c, "POST", path+"answer", answer("s0_q2", "ні"))
+	call[answerView](c, "POST", path+"answer", answer("s0_02", "так"))
+	c.now = c.now.AddDate(0, 0, 1)
+	for { // сначала идут слова
+		r := call[reviewView](c, "GET", "/uk-ru/review", "")
+		if r.Card == nil {
+			break
+		}
+		call[map[string]string](c, "POST", "/uk-ru/review/reveal", answer(r.Card.Word, ""))
+	}
+	for _, want := range []struct{ id, stage string }{{"s0_01", "situation"}, {"s0_02", "translation"}} {
+		l := call[reviewView](c, "GET", "/uk-ru/review", "").Line
+		if l == nil || l.ID != want.id || l.Stage != want.stage {
+			t.Fatalf("ждали %v, получили %+v", want, l)
+		}
+		call[map[string]string](c, "POST", "/uk-ru/review/lines/reveal", answer(l.ID, ""))
+	}
+	if r := call[reviewView](c, "GET", "/uk-ru/review", ""); r.Left != 0 {
+		t.Errorf("осталось лишнее: %+v", r.Line)
 	}
 }

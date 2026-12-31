@@ -36,7 +36,18 @@ export type Scene = {
 }
 
 export type Card = { word: string; translation: string; scene: string; speaker: string; npc?: string }
-export type Review = { left: number; card?: Card }
+export type LineCard = {
+  id: string
+  stage: 'translation' | 'situation' | 'free'
+  scene: string
+  speaker: string
+  npc: string
+  npcTranslation: string
+  task?: string // только на ступени translation
+  situation?: string // только на ступени situation
+}
+// Повторяем либо слово (card), либо реплику (line). Если нет ни того ни другого, на сегодня всё.
+export type Review = { left: number; card?: Card; line?: LineCard }
 
 export type Verdict = 'correct' | 'foreign' | 'trap' | 'typo' | 'wrong'
 export type Checked = {
@@ -70,7 +81,7 @@ export const getScene = (course: string, id: string) => request<Scene>(`/${cours
 export const restartScene = (course: string, id: string) => request<object>(`/${course}/scenes/${id}/restart`, {})
 export const getReview = (course: string) => request<Review>(`/${course}/review`)
 
-// base - "/scenes/s0" или "/review": отвечают в обоих местах одинаково.
+// base - "/scenes/s0", "/review" или "/review/lines": отвечают везде одинаково.
 export const sendAnswer = (course: string, base: string, item: string, text: string) =>
   request<Checked>(`/${course}${base}/answer`, { item, text })
 export const reveal = (course: string, base: string, item: string) =>

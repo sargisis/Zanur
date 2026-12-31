@@ -21,7 +21,7 @@ export default function Home({ course, onScene, onReview }: Props) {
 
       {home.due > 0 && (
         <section className="card row accent">
-          <strong>Слов к повторению: {home.due}</strong>
+          <strong>К повторению: {home.due}</strong>
           <button onClick={onReview}>Повторить</button>
         </section>
       )}

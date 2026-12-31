@@ -62,6 +62,7 @@ type Line struct {
 	NPC            string            `json:"npc"`
 	NPCTranslation string            `json:"npcTranslation"`
 	Task           string            `json:"task"`
+	Situation      string            `json:"situation"` // та же мысль без готовой фразы, для повторения
 	Accept         []string          `json:"accept"`
 	Traps          map[string]string `json:"traps"`
 	Words          []string          `json:"words"`
@@ -129,6 +130,16 @@ func (s *Scene) QuestionLevels() []int {
 		levels = append(levels, q.Level)
 	}
 	return levels
+}
+
+// Line находит реплику курса и её сцену. Лишние вопросы не ищет: их не повторяют.
+func (c *Course) Line(id string) (*Scene, *Line) {
+	for _, s := range c.Scenes {
+		if i := s.Index(id); i >= 0 {
+			return s, &s.Lines[i]
+		}
+	}
+	return nil, nil
 }
 
 // Index - номер реплики в сцене или -1.
@@ -246,6 +257,7 @@ func validate(c *Course) error {
 
 	used := map[string]bool{}
 	seenScene := map[string]bool{}
+	lineScene := map[string]string{} // id реплики -> сцена: по id реплику находят в повторении
 	for _, s := range c.Scenes {
 		if seenScene[s.ID] {
 			bad("сцена %s указана дважды", s.ID)
@@ -277,6 +289,20 @@ func validate(c *Course) error {
 			where := "реплика " + l.ID
 			required(where, map[string]string{"id": l.ID, "speaker": l.Speaker, "npc": l.NPC,
 				"npcTranslation": l.NPCTranslation, "task": l.Task})
+			if other, ok := lineScene[l.ID]; ok && other != s.ID {
+				bad("%s: такой id уже есть в сцене %s", where, other)
+			}
+			lineScene[l.ID] = s.ID
+			switch {
+			case i >= len(s.Lines):
+				if l.Situation != "" {
+					bad("%s: у pressure не бывает situation, этот вопрос не повторяют", where)
+				}
+			case strings.TrimSpace(l.Situation) == "":
+				bad("%s: пустое поле situation", where)
+			case strings.Contains(l.Situation, strings.TrimRight(l.Task, ".!?")):
+				bad("%s: в situation целиком стоит task, а готовой фразы там быть не должно", where)
+			}
 			if len(l.Accept) == 0 {
 				bad("%s: нет верных ответов", where)
 			}

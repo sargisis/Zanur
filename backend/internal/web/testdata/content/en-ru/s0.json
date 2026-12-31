@@ -10,7 +10,7 @@
     {
       "id": "s0_01", "speaker": "Продавец",
       "npc": "What do you need?", "npcTranslation": "Что вам нужно?",
-      "task": "Немного хлеба.",
+      "task": "Немного хлеба.", "situation": "Дома нечего намазать маслом.",
       "accept": ["Some bread", "Bread"],
       "traps": { "brad": "Brad - это имя, хлеб - bread." },
       "reactions": { "brad": { "npc": "Who is Brad?", "npcTranslation": "Кто такой Брэд?" } },
