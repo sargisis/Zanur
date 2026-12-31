@@ -3,5 +3,6 @@
 /backend/*.exe
 node_modules/
 /frontend/dist/
+/frontend/public/voice/
 *.tsbuildinfo
 /.claude/

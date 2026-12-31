@@ -70,6 +70,12 @@ func TestSecondCourse(t *testing.T) {
 	c := newClient(t)
 	if list := call[[]courseView](c, "GET", "", ""); len(list) != 2 {
 		t.Fatalf("курсов %d", len(list))
+	} else {
+		for _, v := range list {
+			if (v.Voice != "") != (v.ID == "uk-ru") {
+				t.Errorf("курс %s: голос %q", v.ID, v.Voice)
+			}
+		}
 	}
 
 	const path = "/en-ru/scenes/s0/answer"

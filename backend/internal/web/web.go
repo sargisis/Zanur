@@ -91,12 +91,13 @@ type courseView struct {
 	Name   string   `json:"name"`
 	About  string   `json:"about"`
 	Keys   []string `json:"keys"`
+	Voice  string   `json:"voice"` // модель распознавания речи, пусто - голоса у курса нет
 }
 
 func (s *server) listCourses(w http.ResponseWriter, _ *http.Request) {
 	views := []courseView{}
 	for _, c := range s.courses {
-		views = append(views, courseView{c.ID, c.Target, c.Native, c.Name, c.About, append([]string{}, c.Keys...)})
+		views = append(views, courseView{c.ID, c.Target, c.Native, c.Name, c.About, append([]string{}, c.Keys...), c.Voice})
 	}
 	writeJSON(w, http.StatusOK, views)
 }

@@ -22,7 +22,8 @@ type Course struct {
 	Native   string             `json:"native"` // на каком подсказки
 	Name     string             `json:"name"`
 	About    string             `json:"about"`
-	Keys     []string           `json:"keys"` // буквы, которых нет на родной раскладке
+	Keys     []string           `json:"keys"`  // буквы, которых нет на родной раскладке
+	Voice    string             `json:"voice"` // модель распознавания речи: файл в frontend/public/voice без .bin. Может не быть
 	Foreign  check.ForeignRules `json:"foreign"`
 	Words    map[string]Word    `json:"words"`
 	Sounds   []Sound            `json:"sounds"` // подсказки по произношению, важные первыми
@@ -281,6 +282,9 @@ func validate(c *Course) error {
 	}
 
 	required("pack.json", map[string]string{"target": c.Target, "native": c.Native, "name": c.Name, "about": c.About})
+	if c.Voice != "" && !imageName.MatchString(c.Voice) {
+		bad("pack.json: voice %q должно быть именем файла без пути и расширения", c.Voice)
+	}
 	if len(c.Scenes) == 0 {
 		bad("pack.json: нет сцен")
 	}

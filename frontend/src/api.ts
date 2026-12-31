@@ -1,6 +1,14 @@
 // Все запросы к бэкенду. Типы повторяют структуры из backend/internal/web.
 
-export type Course = { id: string; target: string; native: string; name: string; about: string; keys: string[] }
+export type Course = {
+  id: string
+  target: string
+  native: string
+  name: string
+  about: string
+  keys: string[]
+  voice: string // модель распознавания из public/voice, пусто - голоса нет
+}
 
 export type HomeScene = {
   id: string
