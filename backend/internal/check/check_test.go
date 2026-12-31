@@ -58,3 +58,13 @@ func TestApostrophes(t *testing.T) {
 		}
 	}
 }
+
+// Знак ударения не делает слово другим ни в ответе, ни в самом курсе.
+func TestStressMark(t *testing.T) {
+	const stressed = "ти\u0301ждень"
+	for _, pair := range [][2]string{{stressed, "тиждень"}, {"тиждень", stressed}} {
+		if got := Answer(pair[0], []string{pair[1]}, nil, foreign); got.Verdict != Correct {
+			t.Errorf("%q: получили %q", pair[0], got.Verdict)
+		}
+	}
+}

@@ -3,6 +3,7 @@ package story
 import (
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 
@@ -43,6 +44,9 @@ func TestValidate(t *testing.T) {
 		{"недостижимая реплика", `"next":"b"`, `"next":""`, "нельзя дойти"},
 		{"нет перевода", `"translation":"bar"`, `"translation":""`, "пустое поле translation"},
 		{"голос с путём", `"about":"A"`, `"about":"A","voice":"../m.bin"`, "voice"},
+		{"форма слова дважды", `"boo":"h","moo":"m"`, `"boo, zoo":"h","moo, zoo":"m"`, "\"zoo\" указано дважды"},
+		{"форма ловушки в верном ответе", `"boo":"h"`, `"boo, foo":"h"`, "помечено как trap"},
+		{"пустая форма", `"boo":"h"`, `"boo, ":"h"`, "одним словом"},
 		{"рисунок с путём", `"pic"`, `"../pic.svg"`, "без пути"},
 		{"нет рисунка", `"pic"`, `""`, "без пути"},
 		{"нет лишних плиток", `["zoo"]`, `[]`, "нет лишних плиток"},
@@ -155,5 +159,28 @@ func TestPlaceSounds(t *testing.T) {
 	}
 	if got != "bї cг " {
 		t.Errorf("получили %s", got)
+	}
+}
+
+// Любая форма слова получает подсказку, а реакция персонажа одна на все формы.
+func TestForms(t *testing.T) {
+	courses, err := LoadAll("../../content")
+	if err != nil {
+		t.Fatal(err)
+	}
+	c := courses[slices.IndexFunc(courses, func(c *Course) bool { return c.ID == "uk-ru" })]
+	_, l := c.Line("s1_03")
+	for word, want := range map[string]check.Verdict{
+		"неделя": check.Foreign, "недели": check.Foreign, "неделей": check.Foreign, "чемодана": check.Foreign, "поезда": check.Foreign,
+		"неділя": check.Trap, "неділі": check.Trap,
+	} {
+		if got := l.Check(word, c.Foreign); got.Verdict != want || got.Word != word || got.Hint == "" {
+			t.Errorf("%s: получили %+v, ждали %s", word, got, want)
+		}
+	}
+	for form, named := range map[string]string{"недели": "неделю", "неділі": "неділю"} {
+		if r := l.Reactions[form]; r.NPC == "" || r != l.Reactions[named] {
+			t.Errorf("реакция на %s: %+v", form, r)
+		}
 	}
 }

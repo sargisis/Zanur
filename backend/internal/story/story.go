@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"maps"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -199,6 +200,9 @@ func Load(dir string) (*Course, error) {
 		}
 		c.Scenes = append(c.Scenes, s)
 	}
+	if err := c.expandForms(); err != nil {
+		return nil, err
+	}
 	if err := validate(c); err != nil {
 		return nil, err
 	}
@@ -206,6 +210,68 @@ func Load(dir string) (*Course, error) {
 		return nil, err
 	}
 	return c, nil
+}
+
+// expandForms раскрывает ключи вида "неделя, неделю, недели": у каждой формы слова та же подсказка.
+// Формы перечисляем вручную: по общей основе можно зацепить верное слово.
+func (c *Course) expandForms() error {
+	var errs []error
+	expand := func(where string, m map[string]string) map[string]string {
+		forms := map[string]string{}
+		for key, hint := range m {
+			for _, form := range splitForms(key) {
+				if _, ok := forms[form]; ok {
+					errs = append(errs, fmt.Errorf("%s: слово %q указано дважды", where, form))
+				}
+				forms[form] = hint
+			}
+		}
+		return forms
+	}
+	line := func(l *Line) {
+		// Реакция на одну форму слова годится и для остальных из того же ключа.
+		reactions := maps.Clone(l.Reactions)
+		for key := range l.Traps {
+			forms := splitForms(key)
+			for _, named := range forms {
+				r, ok := l.Reactions[named]
+				if !ok {
+					continue
+				}
+				for _, form := range forms {
+					if _, own := l.Reactions[form]; !own {
+						reactions[form] = r
+					}
+				}
+				break
+			}
+		}
+		l.Reactions = reactions
+		l.Traps = expand("реплика "+l.ID, l.Traps)
+	}
+
+	c.Foreign.Words = expand("pack.json, foreign", c.Foreign.Words)
+	for key, w := range c.Words {
+		w.Traps = expand("слово "+key, w.Traps)
+		c.Words[key] = w
+	}
+	for _, s := range c.Scenes {
+		for i := range s.Lines {
+			line(&s.Lines[i])
+		}
+		for i := range s.Pressure {
+			line(&s.Pressure[i].Line)
+		}
+	}
+	return errors.Join(errs...)
+}
+
+func splitForms(key string) []string {
+	forms := strings.Split(key, ",")
+	for i := range forms {
+		forms[i] = strings.TrimSpace(forms[i])
+	}
+	return forms
 }
 
 // placeSounds даёт каждому звуку первую реплику курса, где он есть в основном ответе.
