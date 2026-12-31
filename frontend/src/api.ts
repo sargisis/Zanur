@@ -1,10 +1,19 @@
 // Все запросы к бэкенду. Типы повторяют структуры из backend/internal/web.
 
-export type Course = { id: string; target: string; native: string; name: string; about: string; keys: string[] }
+export type Course = {
+  id: string
+  target: string
+  native: string
+  name: string
+  about: string
+  keys: string[]
+  voice: string // модель распознавания из public/voice, пусто - голоса нет
+}
 
 export type HomeScene = {
   id: string
   title: string
+  image: string
   line: number
   total: number
   started: boolean
@@ -35,11 +44,12 @@ export type Scene = {
   ending?: string
 }
 
-export type Card = { word: string; translation: string; scene: string; speaker: string; npc?: string }
+export type Card = { word: string; translation: string; scene: string; image: string; speaker: string; npc?: string }
 export type LineCard = {
   id: string
   stage: 'translation' | 'situation' | 'free'
   scene: string
+  image: string
   speaker: string
   npc: string
   npcTranslation: string
@@ -55,11 +65,15 @@ export type Checked = {
   word?: string
   hint?: string
   answer?: string
+  sound?: { letter: string; hint: string } // как произнести трудный звук из ответа
   // Дальше только в сцене, в повторении этих полей нет.
   suspicion?: number
   reaction?: { npc: string; npcTranslation: string }
   pressure?: boolean // персонаж не верит и сейчас задаст лишний вопрос
 }
+
+// Рисунок сцены из public/scenes.
+export const picture = (course: string, image: string) => `/scenes/${course}/${image}.svg`
 
 async function request<T>(path: string, body?: object): Promise<T> {
   let res: Response

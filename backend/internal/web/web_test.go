@@ -70,6 +70,12 @@ func TestSecondCourse(t *testing.T) {
 	c := newClient(t)
 	if list := call[[]courseView](c, "GET", "", ""); len(list) != 2 {
 		t.Fatalf("курсов %d", len(list))
+	} else {
+		for _, v := range list {
+			if (v.Voice != "") != (v.ID == "uk-ru") {
+				t.Errorf("курс %s: голос %q", v.ID, v.Voice)
+			}
+		}
 	}
 
 	const path = "/en-ru/scenes/s0/answer"
@@ -89,12 +95,12 @@ func TestSecondCourse(t *testing.T) {
 
 	// В украинском курсе тоже есть s0 и s0_01, но он не сдвинулся.
 	uk := call[homeView](c, "GET", "/uk-ru/home", "")
-	if uk.Due != 0 || uk.Scenes[0].Started || uk.Scenes[0].Line != 1 {
+	if uk.Due != 0 || uk.Scenes[0].Started || uk.Scenes[0].Line != 1 || uk.Scenes[0].Image != "train" {
 		t.Errorf("прогресс смешался: %+v", uk)
 	}
 
 	r := call[reviewView](c, "GET", "/en-ru/review", "")
-	if r.Left != 1 || r.Card == nil || r.Card.Word != "bread" {
+	if r.Left != 1 || r.Card == nil || r.Card.Word != "bread" || r.Card.Image != "shop" {
 		t.Fatalf("повторение: %+v", r)
 	}
 	if v := call[answerView](c, "POST", "/en-ru/review/answer", answer("bread", "Bread")); v.Verdict != "correct" {
@@ -421,7 +427,7 @@ func TestLineStages(t *testing.T) {
 			t.Fatalf("на главной к повторению %d", h.Due)
 		}
 		l := call[reviewView](c, "GET", "/en-ru/review", "").Line
-		if l == nil || l.Stage != stage || l.Task != task || l.Situation != situation || l.NPC == "" {
+		if l == nil || l.Stage != stage || l.Task != task || l.Situation != situation || l.NPC == "" || l.Image != "shop" {
 			t.Fatalf("ждали %s, получили %+v", stage, l)
 		}
 	}
@@ -475,5 +481,23 @@ func TestFirstTryStartsFromSituation(t *testing.T) {
 	}
 	if r := call[reviewView](c, "GET", "/uk-ru/review", ""); r.Left != 0 {
 		t.Errorf("осталось лишнее: %+v", r.Line)
+	}
+}
+
+// Подсказка по звуку приходит только с верным ответом: в ней бывает само слово.
+func TestSoundHint(t *testing.T) {
+	c := newClient(t)
+	const base = "/uk-ru/scenes/s0"
+	if _, body := c.raw("GET", base, ""); strings.Contains(body, "sound") {
+		t.Errorf("подсказка видна до ответа: %s", body)
+	}
+	if v := call[answerView](c, "POST", base+"/answer", answer("s0_01", "вечір")); v.Sound != nil {
+		t.Errorf("подсказка после ошибки: %+v", v.Sound)
+	}
+	if v := call[answerView](c, "POST", base+"/answer", answer("s0_01", "добрий вечір")); v.Sound == nil || v.Sound.Letter != "и" || v.Sound.Hint == "" {
+		t.Errorf("нет подсказки: %+v", v)
+	}
+	if v := call[answerView](c, "POST", base+"/answer", answer("s0_02", "так, вільно")); v.Verdict != "correct" || v.Sound != nil {
+		t.Errorf("лишняя подсказка: %+v", v)
 	}
 }

@@ -1,6 +1,7 @@
 import { useState } from 'react'
-import { getScene, restartScene, type Checked, type Course } from './api'
+import { getScene, picture, restartScene, type Checked, type Course } from './api'
 import AnswerForm from './AnswerForm'
+import Header from './Header'
 import Problem from './Problem'
 import Suspicion from './Suspicion'
 import { useLoad } from './useLoad'
@@ -28,21 +29,17 @@ export default function SceneScreen({ course, id, onHome }: Props) {
   // После ловушки персонаж говорит своё, а не повторяет вопрос.
   const says = checked?.reaction ?? line
   return (
-    <main>
-      <header className="row">
-        <button className="link" onClick={onHome}>
-          На главную
-        </button>
-        {line && <span className="muted">{scene.number} из {scene.total}</span>}
-      </header>
-      <img className="scene" src={`/scenes/${course.id}/${scene.image}.svg`} alt="" />
-      <h1>{scene.title}</h1>
+    <main className="split">
+      <Header onBack={onHome} done={scene.finished ? scene.total : scene.number - 1} total={scene.total} />
+      <img className="picture" src={picture(course.id, scene.image)} alt="" />
 
       {line && says ? (
-        <>
-          {scene.number === 1 && !checked && <p>{scene.intro}</p>}
-          <section className="card" key={line.id}>
-            <div className="row">
+        <div className="content">
+          {/* На телефоне название сцены видит только программа чтения с экрана: место нужнее реплике. */}
+          <h1 className="wide-only">{scene.title}</h1>
+          {scene.number === 1 && !checked && <p className="intro">{scene.intro}</p>}
+          <section className="npc-line" key={line.id}>
+            <div className="row small">
               <span className="muted">{line.speaker}</span>
               <Suspicion level={checked?.suspicion ?? scene.suspicion} />
             </div>
@@ -52,13 +49,13 @@ export default function SceneScreen({ course, id, onHome }: Props) {
               {says.npcTranslation}
             </details>
           </section>
-          {line.newWords.length > 0 && (
+          {line.newWords.length > 0 && !checked && (
             <section className="new-words">
-              <span className="muted">{line.newWords.length > 1 ? 'Новые слова' : 'Новое слово'}</span>
+              <span className="muted small">{line.newWords.length > 1 ? 'Новые слова' : 'Новое слово'}</span>
               {line.newWords.map((w) => (
-                <span key={w.text}>
-                  <strong lang={course.target}>{w.text}</strong> - {w.translation}
-                </span>
+                <strong key={w.text}>
+                  <span lang={course.target}>{w.text}</span> - {w.translation}
+                </strong>
               ))}
             </section>
           )}
@@ -74,13 +71,16 @@ export default function SceneScreen({ course, id, onHome }: Props) {
             onChecked={setChecked}
             onNext={next}
           />
-        </>
+        </div>
       ) : (
-        <>
+        <div className="content">
+          <h1>{scene.title}</h1>
           <p>{scene.ending}</p>
-          <button autoFocus onClick={onHome}>На главную</button>
-          <button className="link" onClick={restart}>Пройти ещё раз</button>
-        </>
+          <div className="actions">
+            <button autoFocus onClick={onHome}>На главную</button>
+            <button className="link" onClick={restart}>Пройти ещё раз</button>
+          </div>
+        </div>
       )}
     </main>
   )

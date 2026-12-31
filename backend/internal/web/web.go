@@ -91,12 +91,13 @@ type courseView struct {
 	Name   string   `json:"name"`
 	About  string   `json:"about"`
 	Keys   []string `json:"keys"`
+	Voice  string   `json:"voice"` // модель распознавания речи, пусто - голоса у курса нет
 }
 
 func (s *server) listCourses(w http.ResponseWriter, _ *http.Request) {
 	views := []courseView{}
 	for _, c := range s.courses {
-		views = append(views, courseView{c.ID, c.Target, c.Native, c.Name, c.About, append([]string{}, c.Keys...)})
+		views = append(views, courseView{c.ID, c.Target, c.Native, c.Name, c.About, append([]string{}, c.Keys...), c.Voice})
 	}
 	writeJSON(w, http.StatusOK, views)
 }
@@ -104,6 +105,7 @@ func (s *server) listCourses(w http.ResponseWriter, _ *http.Request) {
 type homeScene struct {
 	ID       string `json:"id"`
 	Title    string `json:"title"`
+	Image    string `json:"image"`
 	Line     int    `json:"line"` // номер текущей реплики, с 1
 	Total    int    `json:"total"`
 	Started  bool   `json:"started"`
@@ -122,7 +124,7 @@ func (s *server) home(c *story.Course, _ *http.Request) (any, error) {
 		if err != nil {
 			return nil, err
 		}
-		v.Scenes = append(v.Scenes, homeScene{sc.ID, sc.Title, current(sc, p) + 1, len(sc.Lines), p.Line != "", p.Finished})
+		v.Scenes = append(v.Scenes, homeScene{sc.ID, sc.Title, sc.Image, current(sc, p) + 1, len(sc.Lines), p.Line != "", p.Finished})
 	}
 	words, err := s.due(c)
 	if err != nil {
@@ -228,7 +230,21 @@ type answerRequest struct {
 
 type answerView struct {
 	check.Result
-	Answer string `json:"answer,omitempty"` // только после верного ответа или «Показать ответ»
+	Answer string     `json:"answer,omitempty"` // только после верного ответа или «Показать ответ»
+	Sound  *soundView `json:"sound,omitempty"`  // только после верного ответа: подсказка выдаёт слово
+}
+
+type soundView struct {
+	Letter string `json:"letter"`
+	Hint   string `json:"hint"`
+}
+
+// accepted - что показать после верного ответа на реплику.
+func (v *answerView) accepted(l story.Line) {
+	v.Answer = l.Accept[0]
+	if l.Sound != nil {
+		v.Sound = &soundView{l.Sound.Letter, l.Sound.Hint}
+	}
 }
 
 func readAnswer(r *http.Request, needText bool) (answerRequest, error) {
@@ -288,7 +304,7 @@ func (s *server) sceneAnswer(c *story.Course, r *http.Request) (any, error) {
 		v.Reaction = &reaction
 	}
 	if v.Verdict == check.Correct {
-		v.Answer = l.Accept[0]
+		v.accepted(l)
 		return v, s.advance(c, sc, p, next, !p.Failed)
 	}
 	p.Line, p.State = sc.Lines[current(sc, p)].ID, next
@@ -349,6 +365,7 @@ type lineCardView struct {
 	ID             string `json:"id"`
 	Stage          string `json:"stage"`
 	Scene          string `json:"scene"`
+	Image          string `json:"image"`
 	Speaker        string `json:"speaker"`
 	NPC            string `json:"npc"`
 	NPCTranslation string `json:"npcTranslation"`
@@ -360,6 +377,7 @@ type cardView struct {
 	Word        string `json:"word"` // ключ, не сам ответ
 	Translation string `json:"translation"`
 	Scene       string `json:"scene"`
+	Image       string `json:"image"`
 	Speaker     string `json:"speaker"`
 	NPC         string `json:"npc,omitempty"`
 }
@@ -394,7 +412,7 @@ func (s *server) review(c *story.Course, _ *http.Request) (any, error) {
 
 func newLineCardView(c *story.Course, card store.LineCard) *lineCardView {
 	sc, l := c.Line(card.ID)
-	v := &lineCardView{ID: l.ID, Stage: card.Stage.Name(), Scene: sc.Title,
+	v := &lineCardView{ID: l.ID, Stage: card.Stage.Name(), Scene: sc.Title, Image: sc.Image,
 		Speaker: l.Speaker, NPC: l.NPC, NPCTranslation: l.NPCTranslation}
 	switch card.Stage {
 	case review.Translation:
@@ -439,7 +457,7 @@ func (s *server) lineAnswer(c *story.Course, r *http.Request) (any, error) {
 	}
 	v := answerView{Result: l.Check(req.Text, c.Foreign)}
 	if v.Verdict == check.Correct {
-		v.Answer = l.Accept[0]
+		v.accepted(*l)
 	}
 	if err := s.log(c, "line_"+card.Stage.Name(), l.ID, req.Text, string(v.Verdict)); err != nil {
 		return nil, err
@@ -473,7 +491,7 @@ func newCardView(c *story.Course, key string) *cardView {
 			if !slices.Contains(l.Words, key) {
 				continue
 			}
-			v.Scene, v.Speaker = sc.Title, l.Speaker
+			v.Scene, v.Image, v.Speaker = sc.Title, sc.Image, l.Speaker
 			npc := " " + strings.Join(check.Words(l.NPC), " ") + " "
 			leaks := slices.ContainsFunc(w.Accept(), func(a string) bool {
 				return strings.Contains(npc, " "+strings.Join(check.Words(a), " ")+" ")
