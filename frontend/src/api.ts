@@ -35,6 +35,7 @@ export type Scene = {
   id: string
   title: string
   image: string
+  live: boolean // есть живая версия рисунка
   intro: string
   number: number
   total: number
@@ -78,6 +79,7 @@ export type Checked = {
 
 // Рисунок сцены из public/scenes.
 export const picture = (course: string, image: string) => `/scenes/${course}/${image}.svg`
+export const livePicture = (course: string, image: string) => `/scenes/${course}/${image}.live.svg`
 
 // Ошибка от сервера вместе с кодом ответа: по 401 понимаем, что человек не вошёл.
 class ApiError extends Error {

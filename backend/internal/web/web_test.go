@@ -157,7 +157,7 @@ func TestWalkRealScenes(t *testing.T) {
 				call[answerView](c, "POST", base+"/answer", answer(l.ID, l.Accept[0]))
 			}
 			v := call[sceneView](c, "GET", base, "")
-			if !v.Finished || v.Skills != sc.Skills || v.Practice != sc.Practice {
+			if !v.Finished || v.Skills != sc.Skills || v.Practice != sc.Practice || v.Live != sc.Live {
 				t.Errorf("%s: нет итога: %+v", base, v)
 			}
 			if last := n == len(course.Scenes)-1; last != (v.Next == nil) || !last && v.Next.ID != course.Scenes[n+1].ID {

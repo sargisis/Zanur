@@ -53,6 +53,7 @@ type Scene struct {
 	ID     string `json:"id"`
 	Title  string `json:"title"`
 	Image  string `json:"image"` // имя файла в frontend/public/scenes/<курс> без .svg
+	Live   bool   `json:"live"`  // у рисунка есть живая версия, <image>.live.svg
 	Intro  string `json:"intro"`
 	Ending string `json:"ending"`
 	// Итог сцены: что человек теперь умеет (продолжает «Теперь ты можешь...») и задание вне приложения.

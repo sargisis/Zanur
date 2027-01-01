@@ -202,6 +202,7 @@ type sceneView struct {
 	ID        string    `json:"id"`
 	Title     string    `json:"title"`
 	Image     string    `json:"image"`
+	Live      bool      `json:"live"` // рисунок движется и меняется от подозрения
 	Intro     string    `json:"intro"`
 	Number    int       `json:"number"` // номер реплики, с 1
 	Total     int       `json:"total"`
@@ -225,7 +226,7 @@ func (s *lesson) scene(c *story.Course, r *http.Request) (any, error) {
 	if err != nil {
 		return nil, err
 	}
-	v := sceneView{ID: sc.ID, Title: sc.Title, Image: sc.Image, Intro: sc.Intro,
+	v := sceneView{ID: sc.ID, Title: sc.Title, Image: sc.Image, Live: sc.Live, Intro: sc.Intro,
 		Number: current(sc, p) + 1, Total: len(sc.Lines), Finished: p.Finished, Suspicion: p.Level}
 	if p.Finished {
 		v.Ending, v.Skills, v.Practice = sc.Ending, sc.Skills, sc.Practice

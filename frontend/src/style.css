@@ -99,7 +99,7 @@ summary { width: fit-content; color: var(--accent); font-weight: 600; cursor: po
 .scene-row { display: flex; align-items: center; gap: 16px; padding: 0; color: inherit; background: none; border: 0; border-radius: 20px; font-weight: 400; text-align: left; }
 .scene-row span { display: block; }
 .scene-row .thumb { flex: none; width: 88px; height: 88px; border-radius: 20px; overflow: hidden; }
-.thumb img { display: block; width: 160px; margin: -58px 0 0 -72px; }
+.thumb img { display: block; width: 160px; margin: -46px 0 0 -40px; }
 
 .home-links { justify-content: flex-end; margin-top: auto; }
 
@@ -164,6 +164,8 @@ main.landing { display: block; max-width: none; padding: 0; color: var(--ink); b
 main.split { padding: 0; gap: 0; }
 .split .bar { padding: 0 20px; }
 .picture { display: block; width: 100%; height: 264px; object-fit: cover; object-position: 50% 70%; }
+.live { overflow: hidden; }
+.live svg { display: block; width: 100%; height: 100%; }
 .content { flex: 1; display: flex; flex-direction: column; gap: 12px; padding: 16px 20px 20px; }
 .npc-line { display: grid; gap: 4px; }
 .new-words { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 14px; padding: 10px 14px; border-radius: 14px; background: var(--accent-light); }
@@ -258,7 +260,7 @@ details > .facts { margin-top: 8px; }
   .wide-nav { display: flex; align-items: center; gap: 16px; }
   .home > .home-links { display: none; }
   .home > .card { display: grid; grid-template-columns: 3fr 2fr; }
-  .home .cover { height: clamp(300px, 100vh - 330px, 440px); object-position: 50% 98%; }
+  .home .cover { height: clamp(300px, 100vh - 330px, 440px); object-position: 50% 88%; }
   .home .card-text { align-content: center; justify-items: start; gap: 8px; padding: 24px 56px; }
   .home .card-text h2 { font-size: 50px; font-weight: 600; }
   .home .review-card { min-height: 120px; padding: 16px 24px 16px 32px; }

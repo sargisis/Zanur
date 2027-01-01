@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
 import './intro.css'
+import { loadSvg } from './loadSvg'
 
 // Заставка лендинга. Движение описано в intro.css, здесь только когда начать и когда закончить.
 // loading - ждём рисунок, playing - идёт, ended - застыл последний кадр.
@@ -14,7 +15,7 @@ export default function Intro() {
 
   useEffect(() => {
     let left = false
-    loadPicture().then((text) => {
+    loadSvg('/intro.svg').then((text) => {
       if (left) return
       setSvg(text)
       setStage((now) => (now === 'ended' ? 'ended' : text ? 'playing' : 'ended')) // без рисунка ждать нечего
@@ -41,8 +42,8 @@ export default function Intro() {
   }, [stage])
 
   return (
-    <section className={'intro ' + stage}>
-      {/* Рисунок вставлен в страницу, а не через <img>: иначе CSS не дотянется до его слоёв. Файл наш, чужого HTML тут нет. */}
+    <section className={'opening ' + stage}>
+      {/* Рисунок вставлен в страницу, а не через <img>: иначе CSS не дотянется до его слоёв. */}
       <div className="intro-picture" dangerouslySetInnerHTML={{ __html: svg }} />
       <div className="intro-shade" />
       <header className="row">
@@ -61,14 +62,4 @@ export default function Intro() {
       {stage !== 'ended' && <button className="intro-skip">Пропустить</button>}
     </section>
   )
-}
-
-async function loadPicture() {
-  try {
-    const res = await fetch('/intro.svg')
-    const text = await res.text()
-    return res.ok && text.startsWith('<svg') ? text : ''
-  } catch {
-    return ''
-  }
 }

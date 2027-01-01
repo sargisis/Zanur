@@ -2,6 +2,7 @@ import { useState } from 'react'
 import { getScene, picture, restartScene, type Checked, type Course } from './api'
 import AnswerForm from './AnswerForm'
 import Header from './Header'
+import LiveScene from './LiveScene'
 import Problem from './Problem'
 import Suspicion from './Suspicion'
 import { useLoad } from './useLoad'
@@ -26,13 +27,18 @@ export default function SceneScreen({ course, id, onScene, onHome }: Props) {
   }
 
   const line = scene.line
+  const level = checked?.suspicion ?? scene.suspicion
   const nextScene = scene.next
   // После ловушки персонаж говорит своё, а не повторяет вопрос.
   const says = checked?.reaction ?? line
   return (
     <main className={scene.finished ? 'split finished' : 'split'}>
       <Header onBack={onHome} done={scene.finished ? scene.total : scene.number - 1} total={scene.total} />
-      <img className="picture" src={picture(course.id, scene.image)} alt="" />
+      {scene.live ? (
+        <LiveScene course={course.id} image={scene.image} level={level} />
+      ) : (
+        <img className="picture" src={picture(course.id, scene.image)} alt="" />
+      )}
 
       {line && says ? (
         <div className="content">
@@ -42,7 +48,7 @@ export default function SceneScreen({ course, id, onScene, onHome }: Props) {
           <section className="npc-line" key={line.id}>
             <div className="row small">
               <span className="muted">{line.speaker}</span>
-              <Suspicion level={checked?.suspicion ?? scene.suspicion} />
+              <Suspicion level={level} />
             </div>
             <p className="npc" lang={course.target} aria-live="polite">{says.npc}</p>
             <details key={says.npc}>
