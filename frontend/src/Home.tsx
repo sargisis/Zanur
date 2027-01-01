@@ -19,10 +19,16 @@ export default function Home({ course, onScene, onReview, onSettings }: Props) {
   const current = home.scenes.find((s) => !s.finished)
 
   return (
-    <main>
+    <main className="home">
       <header className="row">
         <h1 className="logo">Zanur</h1>
-        <strong className="course">{course.name}</strong>
+        <div className="row">
+          <strong className="course">{course.name}</strong>
+          {/* На компьютере настройки в шапке, на телефоне внизу под большим пальцем. Видна всегда одна кнопка. */}
+          <div className="wide-nav">
+            <button className="link" onClick={onSettings}>Настройки</button>
+          </div>
+        </div>
       </header>
 
       {current && (
