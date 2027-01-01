@@ -21,7 +21,7 @@ export default function ReviewScreen({ course, onHome }: Props) {
 
   function next(item: string, outcome: Outcome, translation?: string) {
     setDone([...done, { ...outcome, item, translation }])
-    reload()
+    return reload()
   }
 
   const header = <Header onBack={onHome} done={total - review.left} total={total} />
@@ -46,6 +46,7 @@ export default function ReviewScreen({ course, onHome }: Props) {
           course={course}
           base="/review"
           item={card.word}
+          failed={card.failed}
           onNext={(outcome) => next(card.word, outcome, card.translation)}
         />
       </main>
@@ -73,6 +74,7 @@ export default function ReviewScreen({ course, onHome }: Props) {
           course={course}
           base="/review/lines"
           item={line.id}
+          failed={line.failed}
           free={line.stage === 'free'}
           onNext={(outcome) => next(line.id, outcome)}
         />

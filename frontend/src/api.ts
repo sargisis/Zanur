@@ -54,7 +54,7 @@ export type Scene = {
   next?: { id: string; title: string } // у последней сцены нет
 }
 
-export type Card = { word: string; translation: string; scene: string; image: string; speaker: string; npc?: string }
+export type Card = { word: string; translation: string; scene: string; image: string; speaker: string; npc?: string; failed: boolean }
 export type LineCard = {
   id: string
   stage: 'translation' | 'situation' | 'free'
@@ -65,6 +65,7 @@ export type LineCard = {
   npcTranslation: string
   task?: string // только на ступени translation
   situation?: string // только на ступени situation
+  failed: boolean // на этой карточке уже ошибались, а потом ушли с экрана
 }
 // Повторяем либо слово (card), либо реплику (line). Если нет ни того ни другого, на сегодня всё.
 export type Review = { left: number; card?: Card; line?: LineCard }

@@ -429,6 +429,7 @@ type lineCardView struct {
 	NPCTranslation string `json:"npcTranslation"`
 	Task           string `json:"task,omitempty"`      // только на первой ступени
 	Situation      string `json:"situation,omitempty"` // только на второй
+	Failed         bool   `json:"failed"`              // на карточке уже ошиблись, но ещё не закончили её
 }
 
 type cardView struct {
@@ -438,6 +439,7 @@ type cardView struct {
 	Image       string `json:"image"`
 	Speaker     string `json:"speaker"`
 	NPC         string `json:"npc,omitempty"`
+	Failed      bool   `json:"failed"` // как в lineCardView
 }
 
 // due - карточки, которые пора повторить. Слова, убранные из курса, пропускаем.
@@ -461,7 +463,7 @@ func (s *lesson) review(c *story.Course, _ *http.Request) (any, error) {
 	v := reviewView{Left: len(cards) + len(lines)}
 	switch {
 	case len(cards) > 0:
-		v.Card = newCardView(c, cards[0].Word)
+		v.Card = newCardView(c, cards[0])
 	case len(lines) > 0:
 		v.Line = newLineCardView(c, lines[0])
 	}
@@ -471,7 +473,7 @@ func (s *lesson) review(c *story.Course, _ *http.Request) (any, error) {
 func newLineCardView(c *story.Course, card store.LineCard) *lineCardView {
 	sc, l := c.Line(card.ID)
 	v := &lineCardView{ID: l.ID, Stage: card.Stage.Name(), Scene: sc.Title, Image: sc.Image,
-		Speaker: l.Speaker, NPC: l.NPC, NPCTranslation: l.NPCTranslation}
+		Speaker: l.Speaker, NPC: l.NPC, NPCTranslation: l.NPCTranslation, Failed: card.Failed}
 	switch card.Stage {
 	case review.Translation:
 		v.Task = l.Task
@@ -541,9 +543,10 @@ func (s *lesson) lineReveal(c *story.Course, r *http.Request) (any, error) {
 }
 
 // newCardView напоминает, где слово встретилось. Реплику с самим ответом внутри не показываем.
-func newCardView(c *story.Course, key string) *cardView {
+func newCardView(c *story.Course, card store.Card) *cardView {
+	key := card.Word
 	w := c.Words[key]
-	v := &cardView{Word: key, Translation: w.Translation}
+	v := &cardView{Word: key, Translation: w.Translation, Failed: card.Failed}
 	for _, sc := range c.Scenes {
 		for _, l := range sc.Lines {
 			if !slices.Contains(l.Words, key) {

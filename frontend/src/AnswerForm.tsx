@@ -16,20 +16,21 @@ type Props = {
   item: string // реплика или слово, на которое отвечаем
   tiles?: string[] // если есть, ответ можно собрать из плиток
   free?: boolean // подсказки нет: неузнанный ответ не считаем ошибкой
+  failed?: boolean // на этой карточке уже ошибались до того, как экран открыли
   onChecked?: (checked: Checked) => void // сцена меняет шкалу и реплику персонажа
-  onNext: (outcome: Outcome) => void
+  onNext: (outcome: Outcome) => Promise<void> // заканчивается, когда следующая карточка загружена
 }
 
 // Поле ответа, разбор ошибки и переход дальше. Общее для сцены и повторения.
 // Для новой реплики компонент создаётся заново (key в родителе), поэтому поле само очищается.
-export default function AnswerForm({ course, base, item, tiles, free, onChecked, onNext }: Props) {
+export default function AnswerForm({ course, base, item, tiles, free, failed = false, onChecked, onNext }: Props) {
   const [typed, setTyped] = useState('')
   const [picked, setPicked] = useState<number[]>([])
   // Выбор «Написать самому» помним и для следующих реплик.
   const [writing, setWriting] = useState(() => localStorage.getItem('writing') === 'yes')
   const [checked, setChecked] = useState<Checked>()
   const [fixing, setFixing] = useState(false) // разбор ошибки прочитан, человек меняет ответ
-  const [hard, setHard] = useState(false) // ошибался на этой карточке
+  const [hard, setHard] = useState(failed) // ошибался на этой карточке
   const [hint, setHint] = useState<string>()
   const [sent, setSent] = useState('') // последний проверенный ответ
   const [shown, setShown] = useState('') // ответ после «Показать ответ»
@@ -57,8 +58,9 @@ export default function AnswerForm({ course, base, item, tiles, free, onChecked,
 
   function next() {
     const answer = shown || checked?.answer || ''
-    if (hard || (shown && !free)) onNext({ answer, result: 'hard', hint })
-    else onNext({ answer, result: shown ? 'tomorrow' : 'remembered' })
+    const outcome: Outcome =
+      hard || (shown && !free) ? { answer, result: 'hard', hint } : { answer, result: shown ? 'tomorrow' : 'remembered' }
+    send(() => onNext(outcome)) // через send, чтобы второе нажатие не засчитало карточку дважды
   }
 
   function switchMode() {

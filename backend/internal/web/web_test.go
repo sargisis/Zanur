@@ -270,6 +270,10 @@ func TestReviewMistakeComesBackSooner(t *testing.T) {
 		c := newClient(t)
 		c.raw("POST", "/en-ru/scenes/s0/reveal", answer("s0_01", ""))
 		call[answerView](c, "POST", "/en-ru/review/answer", answer("bread", first))
+		// Ушёл на главную и вернулся: карточка помнит ошибку, а опечатка ошибкой не считается.
+		if r := call[reviewView](c, "GET", "/en-ru/review", ""); r.Card == nil || r.Card.Failed != (first == "water") {
+			t.Errorf("после %q: %+v", first, r.Card)
+		}
 		call[answerView](c, "POST", "/en-ru/review/answer", answer("bread", "bread"))
 		c.now = c.now.AddDate(0, 0, 1)
 		return call[reviewView](c, "GET", "/en-ru/review", "").Card != nil
@@ -477,11 +481,17 @@ func TestLineStages(t *testing.T) {
 	if v := say("water"); v.Verdict != "wrong" || v.Answer != "" {
 		t.Errorf("неузнанный ответ: %+v", v)
 	}
+	if l := call[reviewView](c, "GET", "/en-ru/review", "").Line; l == nil || l.Failed {
+		t.Errorf("неузнанный ответ без подсказки - не ошибка: %+v", l)
+	}
 	if v := call[map[string]string](c, "POST", "/en-ru/review/lines/reveal", answer("s0_01", "")); v["answer"] != "Some bread" {
 		t.Errorf("показать ответ: %v", v)
 	}
 	wait("free", "", "") // без последствий
 	say("brad")
+	if l := call[reviewView](c, "GET", "/en-ru/review", "").Line; l == nil || !l.Failed {
+		t.Errorf("карточка забыла ошибку: %+v", l)
+	}
 	say("bread")
 	wait("situation", "", situation) // ловушка опустила на ступень
 }

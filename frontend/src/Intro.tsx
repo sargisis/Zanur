@@ -25,13 +25,14 @@ export default function Intro() {
     }
   }, [])
 
+  function finish() {
+    localStorage.setItem('intro', 'seen')
+    setStage('ended')
+  }
+
   // Любое действие человека важнее заставки: сразу показываем последний кадр.
   useEffect(() => {
     if (stage === 'ended') return
-    const finish = () => {
-      localStorage.setItem('intro', 'seen')
-      setStage('ended')
-    }
     const actions = ['keydown', 'pointerdown', 'wheel', 'touchmove'] as const
     actions.forEach((name) => addEventListener(name, finish, { passive: true }))
     const timer = stage === 'playing' ? setTimeout(finish, LENGTH) : undefined
@@ -58,8 +59,8 @@ export default function Intro() {
         </p>
         <a className="button" href="#register">Начать историю</a>
       </div>
-      {/* Своего обработчика нет: нажатие и так заканчивает заставку. */}
-      {stage !== 'ended' && <button className="intro-skip">Пропустить</button>}
+      {/* Палец и клавиши заканчивают заставку сами, а программа чтения с экрана присылает только click. */}
+      {stage !== 'ended' && <button className="intro-skip" onClick={finish}>Пропустить</button>}
     </section>
   )
 }
