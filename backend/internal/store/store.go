@@ -1,4 +1,4 @@
-// Package store хранит прогресс в SQLite. У каждого курса он свой.
+// Package store хранит пользователей и их прогресс в SQLite. Прогресс свой у каждого человека и курса.
 package store
 
 import (
@@ -60,9 +60,74 @@ var migrations = []string{
 		fsrs   TEXT NOT NULL,
 		PRIMARY KEY (course, line)
 	);`,
+	// Аккаунты. Прогресс, накопленный до них, получает user_id = 1 и достаётся первому, кто зарегистрируется.
+	// AUTOINCREMENT не выдаёт номер второй раз, поэтому чужой прогресс никому не перейдёт.
+	`CREATE TABLE users (
+		id       INTEGER PRIMARY KEY AUTOINCREMENT,
+		email    TEXT NOT NULL UNIQUE,     -- в нижнем регистре
+		password TEXT NOT NULL,            -- хеш bcrypt
+		created  INTEGER NOT NULL
+	);
+	CREATE TABLE sessions (
+		token   TEXT PRIMARY KEY,          -- хеш токена, сам токен есть только в cookie
+		user_id INTEGER NOT NULL,
+		expires INTEGER NOT NULL
+	);
+	ALTER TABLE progress RENAME TO old_progress;
+	CREATE TABLE progress (
+		user_id   INTEGER NOT NULL,
+		course    TEXT NOT NULL,
+		scene     TEXT NOT NULL,
+		line      TEXT NOT NULL,
+		finished  INTEGER NOT NULL DEFAULT 0,
+		suspicion INTEGER NOT NULL DEFAULT 0,
+		failed    INTEGER NOT NULL DEFAULT 0,
+		asking    INTEGER NOT NULL DEFAULT 0,
+		asked     INTEGER NOT NULL DEFAULT 0,
+		paused    INTEGER NOT NULL DEFAULT 0,
+		PRIMARY KEY (user_id, course, scene)
+	);
+	INSERT INTO progress SELECT 1, course, scene, line, finished, suspicion, failed, asking, asked, paused
+		FROM old_progress ORDER BY rowid;
+	DROP TABLE old_progress;
+	ALTER TABLE cards RENAME TO old_cards;
+	CREATE TABLE cards (
+		user_id INTEGER NOT NULL,
+		course  TEXT NOT NULL,
+		word    TEXT NOT NULL,
+		due     INTEGER NOT NULL,
+		failed  INTEGER NOT NULL DEFAULT 0,
+		fsrs    TEXT NOT NULL,
+		PRIMARY KEY (user_id, course, word)
+	);
+	INSERT INTO cards SELECT 1, course, word, due, failed, fsrs FROM old_cards ORDER BY rowid;
+	DROP TABLE old_cards;
+	ALTER TABLE line_cards RENAME TO old_line_cards;
+	CREATE TABLE line_cards (
+		user_id INTEGER NOT NULL,
+		course  TEXT NOT NULL,
+		line    TEXT NOT NULL,
+		stage   INTEGER NOT NULL,
+		due     INTEGER NOT NULL,
+		failed  INTEGER NOT NULL DEFAULT 0,
+		fsrs    TEXT NOT NULL,
+		PRIMARY KEY (user_id, course, line)
+	);
+	INSERT INTO line_cards SELECT 1, course, line, stage, due, failed, fsrs FROM old_line_cards ORDER BY rowid;
+	DROP TABLE old_line_cards;
+	ALTER TABLE answers ADD COLUMN user_id INTEGER NOT NULL DEFAULT 1;`,
 }
 
 type Store struct{ db *sql.DB }
+
+// Learner - прогресс одного человека. Все запросы к прогрессу идут через него,
+// поэтому забыть про user_id и показать чужое нельзя.
+type Learner struct {
+	db   *sql.DB
+	user int64
+}
+
+func (s *Store) Learner(user int64) *Learner { return &Learner{s.db, user} }
 
 type Progress struct {
 	Line     string
@@ -128,10 +193,10 @@ func migrate(db *sql.DB) error {
 func (s *Store) Close() error { return s.db.Close() }
 
 // Progress возвращает пустой Progress, если сцену ещё не начинали.
-func (s *Store) Progress(course, scene string) (Progress, error) {
+func (l *Learner) Progress(course, scene string) (Progress, error) {
 	var p Progress
-	err := s.db.QueryRow(`SELECT line, finished, suspicion, failed, asking, asked, paused FROM progress
-		WHERE course = ? AND scene = ?`, course, scene).
+	err := l.db.QueryRow(`SELECT line, finished, suspicion, failed, asking, asked, paused FROM progress
+		WHERE user_id = ? AND course = ? AND scene = ?`, l.user, course, scene).
 		Scan(&p.Line, &p.Finished, &p.Level, &p.Failed, &p.Asking, &p.Asked, &p.Paused)
 	if errors.Is(err, sql.ErrNoRows) {
 		err = nil
@@ -141,17 +206,17 @@ func (s *Store) Progress(course, scene string) (Progress, error) {
 
 // SaveProgress сохраняет место в сцене и заводит карточки новых слов и реплик: либо всё, либо ничего.
 // Уже знакомые не трогает, их расписание идёт своим чередом.
-func (s *Store) SaveProgress(course, scene string, p Progress, words []string, lines []LineCard, now time.Time) error {
-	tx, err := s.db.Begin()
+func (l *Learner) SaveProgress(course, scene string, p Progress, words []string, lines []LineCard, now time.Time) error {
+	tx, err := l.db.Begin()
 	if err != nil {
 		return err
 	}
 	defer tx.Rollback()
-	_, err = tx.Exec(`INSERT INTO progress (course, scene, line, finished, suspicion, failed, asking, asked, paused)
-		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+	_, err = tx.Exec(`INSERT INTO progress (user_id, course, scene, line, finished, suspicion, failed, asking, asked, paused)
+		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
 		ON CONFLICT DO UPDATE SET line = excluded.line, finished = excluded.finished, suspicion = excluded.suspicion,
 			failed = excluded.failed, asking = excluded.asking, asked = excluded.asked, paused = excluded.paused`,
-		course, scene, p.Line, p.Finished, p.Level, p.Failed, p.Asking, p.Asked, p.Paused)
+		l.user, course, scene, p.Line, p.Finished, p.Level, p.Failed, p.Asking, p.Asked, p.Paused)
 	if err != nil {
 		return err
 	}
@@ -160,38 +225,38 @@ func (s *Store) SaveProgress(course, scene string, p Progress, words []string, l
 		if err != nil {
 			return err
 		}
-		if _, err := tx.Exec(`INSERT INTO cards (course, word, due, fsrs) VALUES (?, ?, ?, ?)
-			ON CONFLICT DO NOTHING`, course, w, now.Unix(), card); err != nil {
+		if _, err := tx.Exec(`INSERT INTO cards (user_id, course, word, due, fsrs) VALUES (?, ?, ?, ?, ?)
+			ON CONFLICT DO NOTHING`, l.user, course, w, now.Unix(), card); err != nil {
 			return err
 		}
 	}
-	for _, l := range lines {
-		card, err := json.Marshal(l.FSRS)
+	for _, c := range lines {
+		card, err := json.Marshal(c.FSRS)
 		if err != nil {
 			return err
 		}
-		if _, err := tx.Exec(`INSERT INTO line_cards (course, line, stage, due, fsrs) VALUES (?, ?, ?, ?, ?)
-			ON CONFLICT DO NOTHING`, course, l.ID, l.Stage, l.FSRS.Due.Unix(), card); err != nil {
+		if _, err := tx.Exec(`INSERT INTO line_cards (user_id, course, line, stage, due, fsrs) VALUES (?, ?, ?, ?, ?, ?)
+			ON CONFLICT DO NOTHING`, l.user, course, c.ID, c.Stage, c.FSRS.Due.Unix(), card); err != nil {
 			return err
 		}
 	}
 	return tx.Commit()
 }
 
-func (s *Store) Restart(course, scene string) error {
-	_, err := s.db.Exec(`DELETE FROM progress WHERE course = ? AND scene = ?`, course, scene)
+func (l *Learner) Restart(course, scene string) error {
+	_, err := l.db.Exec(`DELETE FROM progress WHERE user_id = ? AND course = ? AND scene = ?`, l.user, course, scene)
 	return err
 }
 
-func (s *Store) LogAnswer(a Answer) error {
-	_, err := s.db.Exec(`INSERT INTO answers (course, kind, item, text, verdict, at) VALUES (?, ?, ?, ?, ?, ?)`,
-		a.Course, a.Kind, a.Item, a.Text, a.Verdict, a.At.Unix())
+func (l *Learner) LogAnswer(a Answer) error {
+	_, err := l.db.Exec(`INSERT INTO answers (user_id, course, kind, item, text, verdict, at) VALUES (?, ?, ?, ?, ?, ?, ?)`,
+		l.user, a.Course, a.Kind, a.Item, a.Text, a.Verdict, a.At.Unix())
 	return err
 }
 
 // Known - слова курса, для которых уже есть карточки.
-func (s *Store) Known(course string) (map[string]bool, error) {
-	rows, err := s.db.Query(`SELECT word FROM cards WHERE course = ?`, course)
+func (l *Learner) Known(course string) (map[string]bool, error) {
+	rows, err := l.db.Query(`SELECT word FROM cards WHERE user_id = ? AND course = ?`, l.user, course)
 	if err != nil {
 		return nil, err
 	}
@@ -208,9 +273,9 @@ func (s *Store) Known(course string) (map[string]bool, error) {
 }
 
 // Due - слова курса, которые пора повторить, самые просроченные первыми.
-func (s *Store) Due(course string, now time.Time) ([]Card, error) {
-	rows, err := s.db.Query(`SELECT word, failed, fsrs FROM cards WHERE course = ? AND due <= ?
-		ORDER BY due, rowid`, course, now.Unix())
+func (l *Learner) Due(course string, now time.Time) ([]Card, error) {
+	rows, err := l.db.Query(`SELECT word, failed, fsrs FROM cards WHERE user_id = ? AND course = ? AND due <= ?
+		ORDER BY due, rowid`, l.user, course, now.Unix())
 	if err != nil {
 		return nil, err
 	}
@@ -230,20 +295,20 @@ func (s *Store) Due(course string, now time.Time) ([]Card, error) {
 	return cards, rows.Err()
 }
 
-func (s *Store) SaveCard(course string, c Card) error {
+func (l *Learner) SaveCard(course string, c Card) error {
 	data, err := json.Marshal(c.FSRS)
 	if err != nil {
 		return err
 	}
-	_, err = s.db.Exec(`UPDATE cards SET due = ?, failed = ?, fsrs = ? WHERE course = ? AND word = ?`,
-		c.FSRS.Due.Unix(), c.Failed, data, course, c.Word)
+	_, err = l.db.Exec(`UPDATE cards SET due = ?, failed = ?, fsrs = ? WHERE user_id = ? AND course = ? AND word = ?`,
+		c.FSRS.Due.Unix(), c.Failed, data, l.user, course, c.Word)
 	return err
 }
 
 // DueLines - реплики курса, которые пора повторить, самые просроченные первыми.
-func (s *Store) DueLines(course string, now time.Time) ([]LineCard, error) {
-	rows, err := s.db.Query(`SELECT line, stage, failed, fsrs FROM line_cards WHERE course = ? AND due <= ?
-		ORDER BY due, rowid`, course, now.Unix())
+func (l *Learner) DueLines(course string, now time.Time) ([]LineCard, error) {
+	rows, err := l.db.Query(`SELECT line, stage, failed, fsrs FROM line_cards WHERE user_id = ? AND course = ? AND due <= ?
+		ORDER BY due, rowid`, l.user, course, now.Unix())
 	if err != nil {
 		return nil, err
 	}
@@ -263,12 +328,12 @@ func (s *Store) DueLines(course string, now time.Time) ([]LineCard, error) {
 	return cards, rows.Err()
 }
 
-func (s *Store) SaveLine(course string, c LineCard) error {
+func (l *Learner) SaveLine(course string, c LineCard) error {
 	data, err := json.Marshal(c.FSRS)
 	if err != nil {
 		return err
 	}
-	_, err = s.db.Exec(`UPDATE line_cards SET stage = ?, due = ?, failed = ?, fsrs = ? WHERE course = ? AND line = ?`,
-		c.Stage, c.FSRS.Due.Unix(), c.Failed, data, course, c.ID)
+	_, err = l.db.Exec(`UPDATE line_cards SET stage = ?, due = ?, failed = ?, fsrs = ? WHERE user_id = ? AND course = ? AND line = ?`,
+		c.Stage, c.FSRS.Due.Unix(), c.Failed, data, l.user, course, c.ID)
 	return err
 }
