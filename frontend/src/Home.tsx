@@ -1,19 +1,16 @@
-import { useState } from 'react'
-import { getHome, picture, type Course, type HomeScene, type User } from './api'
+import { getHome, picture, type Course, type HomeScene } from './api'
 import Problem from './Problem'
 import { useLoad } from './useLoad'
 
 type Props = {
   course: Course
-  user: User
   onScene: (id: string) => void
   onReview: () => void
-  onLogout: () => Promise<void>
+  onSettings: () => void
 }
 
-export default function Home({ course, user, onScene, onReview, onLogout }: Props) {
+export default function Home({ course, onScene, onReview, onSettings }: Props) {
   const { data: home, error, reload } = useLoad(() => getHome(course.id), course.id)
-  const [problem, setProblem] = useState('') // не удалось выйти
 
   if (error) return <Problem text={error} onRetry={reload} />
   if (!home) return null
@@ -59,11 +56,9 @@ export default function Home({ course, user, onScene, onReview, onLogout }: Prop
         </button>
       ))}
 
-      {problem && <p className="error" role="alert">{problem}</p>}
-      <footer className="row">
-        <span className="muted small">{user.email}</span>
-        <button className="link" onClick={() => onLogout().catch((e: Error) => setProblem(e.message))}>Выйти</button>
-      </footer>
+      <div className="links home-links">
+        <button className="link" onClick={onSettings}>Настройки</button>
+      </div>
     </main>
   )
 }

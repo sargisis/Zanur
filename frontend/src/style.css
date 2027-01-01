@@ -68,6 +68,9 @@ button {
   cursor: pointer;
 }
 button:disabled { opacity: 0.5; cursor: default; }
+a { color: var(--accent); font-weight: 600; text-decoration: none; }
+a:hover { text-decoration: underline; }
+a.button { display: block; padding: 14px 20px; color: #fff; background: var(--accent); border-radius: 14px; text-align: center; }
 button.danger { background: var(--bad); }
 button.link { color: var(--accent); background: none; padding-inline: 8px; }
 
@@ -91,14 +94,61 @@ summary { width: fit-content; color: var(--accent); font-weight: 600; cursor: po
 .scene-row .thumb { flex: none; width: 88px; height: 88px; border-radius: 20px; overflow: hidden; }
 .thumb img { display: block; width: 160px; margin: -58px 0 0 -72px; }
 
-footer { margin-top: auto; }
-footer span { min-width: 0; overflow-wrap: anywhere; }
+.home-links { justify-content: flex-end; margin-top: auto; }
+
+/* Строки «название - значение» */
+.facts { margin: 0; padding: 4px 20px; background: var(--surface); border-radius: 20px; }
+.facts div { display: flex; justify-content: space-between; gap: 16px; padding: 11px 0; }
+.facts div + div { border-top: 1px solid var(--line); }
+.facts dt { font-weight: 600; }
+.facts dd { min-width: 0; margin: 0; color: var(--muted); overflow-wrap: anywhere; }
+
+/* Выбор одного из двух. Сам кружок спрятан, но клавиши и чтение с экрана работают. */
+.choice { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin: 0; padding: 0; border: 0; }
+.choice legend { padding: 0 0 8px; font-weight: 600; }
+.choice label { display: grid; place-items: center; min-height: 49px; padding: 8px; font-weight: 600; background: var(--surface); border: 2px solid var(--line); border-radius: 12px; cursor: pointer; }
+.choice label:has(:checked) { color: var(--accent); background: var(--accent-light); border-color: var(--accent); }
+.choice label:has(:focus-visible) { outline: 3px solid var(--accent); outline-offset: 2px; }
+.choice input { position: absolute; width: 1px; height: 1px; opacity: 0; }
 
 /* Вход и регистрация */
-.auth { display: grid; gap: 16px; margin-block: auto; }
-.auth label { display: grid; gap: 6px; font-weight: 600; }
-.auth input { font-weight: 400; }
+.auth .picture { height: 240px; }
+.auth .content { gap: 16px; padding-top: 24px; }
+.field { display: grid; gap: 6px; }
+.field p:empty { display: none; }
+.auth .actions { text-align: center; gap: 20px; }
 .error { color: var(--bad); }
+
+/* Лендинг. На телефоне блоки идут друг под другом, на компьютере в две колонки. */
+main.landing { display: block; max-width: none; padding: 0; }
+.landing > header, .landing > footer, .half-text, .pair { padding-inline: max(20px, 8.3vw); }
+.landing > header { height: 76px; }
+.landing .logo { font: 600 36px Oswald, 'Arial Narrow', sans-serif; }
+.landing > footer { padding-block: 24px; }
+.landing h2 { font-size: 36px; }
+.half img { display: block; width: 100%; height: 324px; object-fit: cover; object-position: 50% 70%; }
+.half-text { display: grid; align-content: center; gap: 16px; padding-block: 36px; }
+.half-text .button { margin-top: 8px; }
+.night { color: #fff; background: var(--accent); }
+.night .button { color: var(--ink); background: var(--surface); }
+.night :focus-visible { outline-color: #fff; }
+.pair { display: grid; gap: 24px; padding-block: 48px; }
+.pair > div:first-child { display: grid; align-content: center; gap: 12px; }
+.white { background: var(--surface); }
+.panel { display: grid; gap: 14px; padding: 20px; border-radius: 20px; background: var(--bg); }
+.panel .tile { display: inline-flex; align-items: center; font-weight: 600; border-width: 2px; border-style: solid; }
+@media (min-width: 900px) {
+  .landing h1, .landing h2 { font-size: 50px; font-weight: 600; }
+  .landing > header { height: 92px; }
+  .half { display: grid; grid-template-columns: 1fr 1fr; }
+  .half img { height: 680px; max-height: calc(100vh - 92px); min-height: 420px; }
+  .half:not(.night) img { order: 1; }
+  .half-text { justify-items: start; padding-right: 5vw; }
+  .night .half-text { padding-left: 5vw; }
+  .pair { grid-template-columns: 1fr 1fr; align-items: center; gap: 7vw; padding-block: 110px; }
+  /* Во втором блоке карточка слева, а в разметке текст всегда первый. */
+  .pair:not(.white) > dl { order: -1; }
+}
 
 /* Шапка с прогрессом */
 .bar { display: flex; align-items: center; gap: 14px; height: 56px; }
@@ -191,6 +241,14 @@ input[aria-invalid='true'] { border-color: var(--bad); }
   .split .answer-form { flex: none; gap: 20px; }
   /* Кнопка всегда на виду, даже если занятие длиннее окна. */
   .split .actions { position: sticky; bottom: 0; padding-block: 8px 20px; background: var(--bg); }
+}
+
+@media (min-width: 900px) {
+  .auth .picture { height: 100%; }
+  .auth .content { grid-row: 1 / 3; grid-column: 2; padding-block: 24px; }
+  /* auto сверху и снизу ставит форму по центру, а в низком окне не даёт ей обрезаться. */
+  .auth .content > :first-child { margin-top: auto; }
+  .auth .actions { display: grid; position: static; margin-bottom: auto; }
 }
 
 /* Невысокое окно, например ноутбук: то же самое, но плотнее. */

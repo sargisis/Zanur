@@ -145,6 +145,7 @@ type homeScene struct {
 type homeView struct {
 	Scenes []homeScene `json:"scenes"`
 	Due    int         `json:"due"`
+	Words  int         `json:"words"` // сколько слов курса уже в повторении
 }
 
 func (s *lesson) home(c *story.Course, _ *http.Request) (any, error) {
@@ -161,7 +162,16 @@ func (s *lesson) home(c *story.Course, _ *http.Request) (any, error) {
 		return nil, err
 	}
 	lines, err := s.dueLines(c)
+	if err != nil {
+		return nil, err
+	}
 	v.Due = len(words) + len(lines)
+	known, err := s.store.Known(c.ID)
+	for word := range known {
+		if _, ok := c.Words[word]; ok { // слово могли убрать из курса
+			v.Words++
+		}
+	}
 	return v, err
 }
 

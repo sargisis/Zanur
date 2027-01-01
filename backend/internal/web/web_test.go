@@ -156,8 +156,8 @@ func TestWalkRealScenes(t *testing.T) {
 				t.Errorf("%s не закончилась", base)
 			}
 		}
-		if h := call[homeView](c, "GET", "/"+course.ID+"/home", ""); h.Due != len(course.Words) {
-			t.Errorf("%s: к повторению %d слов из %d", course.ID, h.Due, len(course.Words))
+		if h := call[homeView](c, "GET", "/"+course.ID+"/home", ""); h.Due != len(course.Words) || h.Words != len(course.Words) {
+			t.Errorf("%s: к повторению %d, в памяти %d из %d", course.ID, h.Due, h.Words, len(course.Words))
 		}
 	}
 }

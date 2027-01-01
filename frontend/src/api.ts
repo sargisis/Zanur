@@ -19,7 +19,7 @@ export type HomeScene = {
   started: boolean
   finished: boolean
 }
-export type Home = { scenes: HomeScene[]; due: number }
+export type Home = { scenes: HomeScene[]; due: number; words: number }
 
 export type NewWord = { text: string; translation: string }
 export type Line = {
@@ -119,7 +119,10 @@ async function lesson<T>(path: string, body?: object): Promise<T> {
   try {
     return await request<T>('/courses' + path, body)
   } catch (e) {
-    if (e instanceof ApiError && e.status === 401) location.reload()
+    if (e instanceof ApiError && e.status === 401) {
+      location.hash = 'login'
+      location.reload()
+    }
     throw e
   }
 }
