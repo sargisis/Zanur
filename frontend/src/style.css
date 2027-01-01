@@ -260,7 +260,7 @@ details > .facts { margin-top: 8px; }
   .wide-nav { display: flex; align-items: center; gap: 16px; }
   .home > .home-links { display: none; }
   .home > .card { display: grid; grid-template-columns: 3fr 2fr; }
-  .home .cover { height: clamp(300px, 100vh - 330px, 440px); object-position: 50% 88%; }
+  .home .cover { height: clamp(300px, 100vh - 330px, 440px); object-position: 50% 70%; }
   .home .card-text { align-content: center; justify-items: start; gap: 8px; padding: 24px 56px; }
   .home .card-text h2 { font-size: 50px; font-weight: 600; }
   .home .review-card { min-height: 120px; padding: 16px 24px 16px 32px; }
@@ -273,6 +273,12 @@ details > .facts { margin-top: 8px; }
   /* auto сверху и снизу ставит форму по центру, а в низком окне не даёт ей обрезаться. */
   .auth .content > :first-child { margin-top: auto; }
   .auth .actions { display: grid; position: static; margin-bottom: auto; }
+}
+
+/* В невысоком окне карточка широкая и низкая: сужаем рисунок и целимся в лица, иначе срезает головы. */
+@media (min-width: 900px) and (max-height: 800px) {
+  .home > .card { grid-template-columns: 1fr 1fr; }
+  .home .cover { object-position: 50% 56%; }
 }
 
 /* Невысокое окно, например ноутбук: то же самое, но плотнее. */
