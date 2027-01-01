@@ -73,6 +73,7 @@ var migrations = []string{
 		user_id INTEGER NOT NULL,
 		expires INTEGER NOT NULL
 	);
+	CREATE INDEX sessions_expires ON sessions (expires);
 	ALTER TABLE progress RENAME TO old_progress;
 	CREATE TABLE progress (
 		user_id   INTEGER NOT NULL,
