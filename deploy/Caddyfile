@@ -1,0 +1,12 @@
+# Caddy стоит перед Zanur: держит HTTPS, сам получает и продлевает сертификат, http переводит на https.
+# Появится свой домен - поменяй адрес здесь и в deploy/server.mjs и запусти deploy.mjs.
+{
+	servers {
+		protocols h1 h2
+	}
+}
+
+zanur-app.austriaeast.cloudapp.azure.com {
+	encode zstd gzip
+	reverse_proxy 127.0.0.1:8080
+}

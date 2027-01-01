@@ -34,7 +34,7 @@ export default function DeleteAccount({ onDeleted, onBack }: { onDeleted: () => 
     <Palette value={night}>
       <Cover live image="train" part={sure ? 0.5 : 0.64}>
         <Txt kind="title">Удалить паспорт?</Txt>
-        <Txt>Пропадут почта, все слова и печати, и здесь, и на сайте. Вернуть их не получится.</Txt>
+        <Txt>Пропадут почта, все слова и печати, и здесь, и на сайте. Вернуть их не получится. Из резервных копий данные уйдут примерно через две недели.</Txt>
         {sure && (
           <Paper>
             {/* Enter на клавиатуре не удаляет: только кнопка. */}

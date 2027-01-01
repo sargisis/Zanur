@@ -27,7 +27,7 @@ export default function DeleteAccount({ onDeleted, onBack }: Props) {
     <Notice
       image="train"
       title="Удалить аккаунт?"
-      text="Пропадут почта, все слова и прогресс во всех языках. Вернуть их будет нельзя."
+      text="Пропадут почта, все слова и прогресс во всех языках. Вернуть их будет нельзя. Из резервных копий данные уйдут примерно через две недели."
     >
       <form className="delete" noValidate onSubmit={submit}>
         <div className="field">

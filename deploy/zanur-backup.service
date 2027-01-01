@@ -1,0 +1,6 @@
+[Unit]
+Description=Копия базы Zanur
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/sbin/zanur-backup

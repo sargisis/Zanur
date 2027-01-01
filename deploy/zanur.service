@@ -1,0 +1,23 @@
+[Unit]
+Description=Zanur
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+User=zanur-app
+StateDirectory=zanur
+StateDirectoryMode=0700
+UMask=0077
+ExecStart=/opt/zanur/current/zanur -addr 127.0.0.1:8080 -proxy 127.0.0.1 -db /var/lib/zanur/zanur.db \
+  -content /opt/zanur/current/content -site /opt/zanur/current/site -app /opt/zanur/current/app -public /opt/zanur/current/site
+Restart=always
+RestartSec=2
+# Даже если сервер взломают, писать он может только в свою папку с базой.
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+
+[Install]
+WantedBy=multi-user.target
