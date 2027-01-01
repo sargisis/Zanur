@@ -200,6 +200,47 @@ func TestReviewNext(t *testing.T) {
 	}
 }
 
+// Названия станций и глав, до которых не дошли, в браузер не уходят.
+func TestMapKeepsSecrets(t *testing.T) {
+	c := newClient(t)
+	pass := func(scene string) {
+		for v := (sceneView{}); !v.Finished; {
+			v = call[sceneView](c, "GET", "/uk-ru/scenes/"+scene, "")
+			if v.Line != nil {
+				call[map[string]string](c, "POST", "/uk-ru/scenes/"+scene+"/reveal", answer(v.Line.ID, ""))
+			}
+		}
+	}
+	see := func(when string, want, secret []string) homeView {
+		t.Helper()
+		_, body := c.raw("GET", "/uk-ru/home", "")
+		for _, s := range want {
+			if !strings.Contains(body, s) {
+				t.Errorf("%s: нет %q", when, s)
+			}
+		}
+		for _, s := range secret {
+			if strings.Contains(body, s) {
+				t.Errorf("%s: видно %q", when, s)
+			}
+		}
+		return call[homeView](c, "GET", "/uk-ru/home", "")
+	}
+	see("в начале", []string{"Кафе", "Тебя не знают"}, []string{"Гостиница", "Рынок", "Аптека", "Дом", "Тебе что-то нужно"})
+	for _, s := range []string{"s0", "s1", "s2"} {
+		pass(s)
+	}
+	h := see("вторая глава", []string{"Гостиница", "Рынок", "Аптека", "Тебе что-то нужно"}, []string{"Рецепт у тебя", "Редакция", "Здесь знали Марка"})
+	if len(h.Soon) == 0 || len(h.Chapters) != 4 {
+		t.Fatalf("карта неполная: %+v", h)
+	}
+	pass("s3")
+	pass("s4")
+	if h := see("всё пройдено", []string{"Рецепт у тебя"}, []string{"Редакция"}); h.Soon[0].Title != "Аптека" {
+		t.Errorf("дальше: %+v", h.Soon[0])
+	}
+}
+
 // Каждую сцену настоящего курса можно пройти до конца, слова попадают в повторение.
 func TestWalkRealScenes(t *testing.T) {
 	c := newClient(t)

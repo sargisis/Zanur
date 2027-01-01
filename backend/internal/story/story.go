@@ -26,7 +26,8 @@ type Course struct {
 	Keys     []string           `json:"keys"`  // буквы, которых нет на родной раскладке
 	Voice    string             `json:"voice"` // модель распознавания речи: файл в frontend/public/voice без .bin. Может не быть
 	Hero     Hero               `json:"hero"`
-	Soon     *Soon              `json:"soon"` // станция, до которой история ещё не дошла. Может не быть
+	Chapters []Chapter          `json:"chapters"` // главы на карте. Может не быть
+	Soon     []Soon             `json:"soon"`     // станции, для которых сцены ещё нет, по порядку истории
 	Foreign  check.ForeignRules `json:"foreign"`
 	Words    map[string]Word    `json:"words"`
 	Sounds   []Sound            `json:"sounds"` // подсказки по произношению, важные первыми
@@ -35,7 +36,7 @@ type Course struct {
 }
 
 // Размер рисунка карты, map.svg в папке курса. В этих координатах стоят станции.
-const mapWidth, mapHeight = 1440, 900
+const mapWidth, mapHeight = 1440, 2500
 
 // Point - место станции на карте: середина верхнего края подписи.
 type Point struct {
@@ -45,10 +46,24 @@ type Point struct {
 
 func (p Point) onMap() bool { return p.X > 0 && p.X < mapWidth && p.Y > 0 && p.Y < mapHeight }
 
-// Soon - станция в тумане: сцены для неё ещё нет.
+// Soon - станция, которая ещё строится: сцены для неё нет.
 type Soon struct {
-	Title string `json:"title"`
-	Map   Point  `json:"map"`
+	ID     string `json:"id"` // id будущей сцены
+	Title  string `json:"title"`
+	Teaser string `json:"teaser"` // что сказать, когда всё до неё пройдено. Может не быть
+	Map    Point  `json:"map"`
+}
+
+// Chapter - глава: какие станции в неё входят, вместе с будущими.
+type Chapter struct {
+	Title  string   `json:"title"`
+	Map    Point    `json:"map"`
+	Scenes []string `json:"scenes"`
+}
+
+// Chapter - номер главы, в которую входит сцена, с 0. Глав у курса может не быть, тогда всё в нулевой.
+func (c *Course) Chapter(scene string) int {
+	return max(slices.IndexFunc(c.Chapters, func(ch Chapter) bool { return slices.Contains(ch.Scenes, scene) }), 0)
 }
 
 // Hero - чужие документы, под которыми живёт человек. Их показывает итог сцены.
@@ -387,8 +402,24 @@ func validate(c *Course) error {
 	if !imageName.MatchString(c.Hero.Portrait) {
 		bad("pack.json: portrait %q - нужно имя файла без пути и .svg", c.Hero.Portrait)
 	}
-	if c.Soon != nil && (strings.TrimSpace(c.Soon.Title) == "" || !c.Soon.Map.onMap()) {
-		bad("pack.json: у soon нужны title и место на карте %dx%d", mapWidth, mapHeight)
+	stations := slices.Clone(c.SceneIDs) // все станции по порядку истории
+	for _, s := range c.Soon {
+		if strings.TrimSpace(s.ID) == "" || strings.TrimSpace(s.Title) == "" || !s.Map.onMap() {
+			bad("pack.json: у станции %q в soon нужны id, title и место на карте %dx%d", s.ID, mapWidth, mapHeight)
+		}
+		stations = append(stations, s.ID)
+	}
+	if len(c.Chapters) > 0 {
+		var listed []string
+		for i, ch := range c.Chapters {
+			if strings.TrimSpace(ch.Title) == "" || !ch.Map.onMap() {
+				bad("pack.json: у главы %d нужны title и место на карте %dx%d", i+1, mapWidth, mapHeight)
+			}
+			listed = append(listed, ch.Scenes...)
+		}
+		if !slices.Equal(listed, stations) {
+			bad("pack.json: в главах станции %v, а в scenes и soon %v", listed, stations)
+		}
 	}
 	if c.Voice != "" && !imageName.MatchString(c.Voice) {
 		bad("pack.json: voice %q должно быть именем файла без пути и расширения", c.Voice)

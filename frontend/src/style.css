@@ -93,20 +93,22 @@ summary { width: fit-content; color: var(--accent); font-weight: 600; cursor: po
 .cover { display: block; width: 100%; height: 264px; object-fit: cover; object-position: 50% 79%; }
 
 /* Главная: ночная карта и карточка текущей сцены. Цвета кнопок и подписей взяты из рисунка карты. */
-main.home { --accent: #ffd79a; --on-accent: #101430; --surface: #141b40; --muted: #b9c3ea; --line: #35427f; display: grid; grid-template-rows: minmax(440px, 1fr) auto; max-width: none; padding: 0; gap: 0; color: var(--ink); background: #1b2455; }
+main.home { --accent: #ffd79a; --on-accent: #101430; --surface: #141b40; --muted: #b9c3ea; --line: #35427f; display: grid; grid-template-rows: minmax(440px, 1fr) auto; height: max(100dvh, 780px); min-height: 0; max-width: none; padding: 0; gap: 0; color: var(--ink); background: #1b2455; }
 .home > header { position: absolute; z-index: 1; inset: 0 0 auto; padding: 16px 20px; pointer-events: none; }
 .home .logo { color: #fff; font-size: 29px; }
 .home .course { padding: 6px 12px; color: #fff; background: var(--surface); border-radius: 12px; }
 
-.map { grid-area: 1 / 1; position: relative; overflow: hidden; container-type: size; }
-/* Рисунок закрывает всё окно карты, лишнее уходит за край. Здесь он чуть крупнее окна, а снизу на 20 пикселей заходит карточка. */
-.world { --w: max(100cqw, 160cqh, min(178cqh, 235cqw)); position: absolute; bottom: 14px; left: clamp(100cqw - var(--w), 50cqw - var(--w) * var(--middle), 0px); width: var(--w); aspect-ratio: 1440 / 900; container-type: inline-size; }
+.map { grid-area: 1 / 1; position: relative; overflow: hidden auto; overscroll-behavior: contain; scrollbar-width: none; container-type: size; }
+/* Карта выше окна и прокручивается. На узком экране она ещё и шире: посередине держим станции. */
+.world { --w: max(100cqw, min(235cqw, 907px)); position: relative; left: clamp(100cqw - var(--w), 50cqw - var(--w) * var(--middle), 0px); width: var(--w); aspect-ratio: 1440 / 2500; container-type: inline-size; }
 .world svg { display: block; width: 100%; }
 .stop { position: absolute; translate: -50%; display: grid; min-height: 0; margin: 0; padding: 5px 10px; color: #fff; background: var(--surface); border: 0; border-radius: 12px; font-size: 15px; font-weight: 400; line-height: 1.3; text-align: center; white-space: nowrap; }
 .stop span { font-size: 13px; color: var(--muted); }
 .stop.closed strong { color: var(--muted); }
 .stop.here { color: var(--on-accent); background: var(--accent); }
 .stop.here span { color: inherit; }
+.stop:not(:has(span)) { padding: 7px 14px; }
+.chapter { position: absolute; translate: -50%; padding: 5px 10px; color: var(--accent); background: var(--surface); border-radius: 12px; font: 500 16px/1.3 Oswald, 'Arial Narrow', sans-serif; white-space: nowrap; }
 button.stop::before { content: ''; position: absolute; bottom: 100%; left: 50%; width: 13cqw; height: 11cqw; translate: -50%; } /* само здание тоже нажимается */
 
 .stop-card { grid-area: 2 / 1; z-index: 1; display: grid; gap: 12px; margin-top: -20px; padding: 18px 20px 12px; background: var(--surface); border-radius: 20px 20px 0 0; }
@@ -115,13 +117,13 @@ button.stop::before { content: ''; position: absolute; bottom: 100%; left: 50%; 
 .quiet.quiet { justify-self: end; min-height: 44px; margin-top: -8px; padding-right: 0; color: var(--muted); font-size: 15px; font-weight: 400; }
 .stop-card .row .link { padding-right: 0; }
 
-/* Широкое окно: карта на весь экран, карточка в левом нижнем углу. В почти квадратном она закрыла бы станции. */
-@media (min-width: 1100px) and (min-aspect-ratio: 3/2) {
-  main.home { grid-template-rows: minmax(560px, 1fr); }
+/* Широкое окно: карта на весь экран, карточка в левом нижнем углу, станции правее неё. */
+@media (min-width: 1100px) {
+  main.home { grid-template-rows: minmax(0, 1fr); height: max(100dvh, 560px); }
   .home > header { padding: 26px 5vw; }
   .home .course { padding: 0; background: none; }
-  .map { overflow-y: auto; scrollbar-width: none; }
-  .world { --w: max(100cqw, 160cqh); position: relative; bottom: auto; }
+  .world { --w: 100cqw; }
+  .chapter { padding: 6px 16px; font-size: 24px; }
   .stop { padding: 7px 15px; font-size: 20px; }
   .stop span { font-size: 15px; }
   .stop-card { grid-area: 1 / 1; place-self: end start; width: 390px; margin: 0 0 5vh 5vw; padding: 22px 22px 10px; border-radius: 20px; }

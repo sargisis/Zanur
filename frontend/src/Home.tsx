@@ -26,6 +26,8 @@ export default function Home({ course, passed, onScene, onReview, onSettings }: 
   const before = current && home.scenes[home.scenes.indexOf(current) - 1]
   const ride = !!passed && before?.id === passed && !current?.started
 
+  const ahead = home.soon[0] // станция, которая ещё строится
+
   return (
     <main className="home">
       <header className="row">
@@ -47,8 +49,8 @@ export default function Home({ course, passed, onScene, onReview, onSettings }: 
           </>
         ) : (
           <>
-            <h2>Продолжение следует</h2>
-            <p className="muted">Дальше пути пока нет. Вернись на любую станцию или повтори то, что уже знаешь.</p>
+            <h2>{ahead?.title ? `Дальше: ${ahead.title}` : 'Продолжение следует'}</h2>
+            <p className="muted">{ahead?.teaser ?? 'Эта станция ещё строится.'} А пока можно вернуться на любую из пройденных.</p>
           </>
         )}
         {home.due > 0 && (

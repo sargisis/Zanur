@@ -146,15 +146,24 @@ type homeScene struct {
 	Finished bool         `json:"finished"`
 }
 
+// homeStop - подпись на карте. До главы ещё не дошли - названия нет: впереди пусть будет тайна.
+type homeStop struct {
+	Title  string      `json:"title"`
+	Teaser string      `json:"teaser,omitempty"` // только у первой будущей станции и когда всё до неё пройдено
+	Map    story.Point `json:"map"`
+}
+
 type homeView struct {
-	Soon   *story.Soon `json:"soon,omitempty"`
-	Scenes []homeScene `json:"scenes"`
-	Due    int         `json:"due"`
-	Words  int         `json:"words"` // сколько слов курса уже в повторении
+	Soon     []homeStop  `json:"soon"` // станции, которые ещё строятся
+	Chapters []homeStop  `json:"chapters"`
+	Scenes   []homeScene `json:"scenes"`
+	Due      int         `json:"due"`
+	Words    int         `json:"words"` // сколько слов курса уже в повторении
 }
 
 func (s *lesson) home(c *story.Course, _ *http.Request) (any, error) {
-	v := homeView{Soon: c.Soon}
+	v := homeView{Soon: []homeStop{}, Chapters: []homeStop{}}
+	reached, passed := 0, true // до какой главы дошли и пройдено ли всё, что есть
 	for _, sc := range c.Scenes {
 		p, err := s.store.Progress(c.ID, sc.ID)
 		if err != nil {
@@ -166,6 +175,35 @@ func (s *lesson) home(c *story.Course, _ *http.Request) (any, error) {
 		}
 		v.Scenes = append(v.Scenes, homeScene{ID: sc.ID, Title: sc.Title, Teaser: sc.Teaser, Map: sc.Map,
 			Line: current(sc, p) + 1, Total: len(sc.Lines), Open: open, Started: p.Line != "", Finished: p.Finished})
+		if open {
+			reached = max(reached, c.Chapter(sc.ID))
+		}
+		passed = passed && p.Finished
+	}
+	if passed && len(c.Soon) > 0 {
+		reached = max(reached, c.Chapter(c.Soon[0].ID))
+	}
+	for i := range v.Scenes {
+		if sc := &v.Scenes[i]; c.Chapter(sc.ID) > reached {
+			sc.Title, sc.Teaser = "", ""
+		}
+	}
+	for i, st := range c.Soon {
+		stop := homeStop{Map: st.Map}
+		if c.Chapter(st.ID) <= reached {
+			stop.Title = st.Title
+		}
+		if i == 0 && passed {
+			stop.Teaser = st.Teaser
+		}
+		v.Soon = append(v.Soon, stop)
+	}
+	for i, ch := range c.Chapters {
+		stop := homeStop{Map: ch.Map}
+		if i <= reached {
+			stop.Title = ch.Title
+		}
+		v.Chapters = append(v.Chapters, stop)
 	}
 	words, err := s.due(c)
 	if err != nil {

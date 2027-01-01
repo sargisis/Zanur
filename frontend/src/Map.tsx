@@ -5,7 +5,7 @@ import { loadSvg } from './loadSvg'
 type Props = { course: Course; home: Home; current?: HomeScene; ride: boolean; onScene: (id: string) => void }
 
 const WIDTH = 1440 // размер рисунка map.svg, в этих же координатах сервер отдаёт станции
-const HEIGHT = 900
+const HEIGHT = 2500
 const WAIT = 800 // пауза перед отправлением и сама поездка, в миллисекундах
 const RIDE = 4000
 
@@ -16,9 +16,11 @@ export default function Map({ course, home, current, ride, onScene }: Props) {
   const [riding, setRiding] = useState(ride && !matchMedia('(prefers-reduced-motion: reduce)').matches)
   const here = riding ? undefined : current?.id
   const world = useRef<HTMLDivElement>(null)
-  const { soon } = home
+  const { soon, chapters } = home
+  const allPassed = home.scenes.every((s) => s.finished)
   const scenes = home.scenes.flatMap((s) => (s.map ? [{ ...s, map: s.map }] : []))
-  const y = current?.map?.y ?? HEIGHT
+  // Где человек: на текущей станции, а если всё пройдено - перед той, что строится.
+  const y = (current?.map ?? soon[0]?.map ?? scenes[scenes.length - 1].map).y
 
   useEffect(() => {
     let left = false
@@ -37,6 +39,8 @@ export default function Map({ course, home, current, ride, onScene }: Props) {
       world.current!.querySelector(`[data-stop="${s.id}"]`)?.toggleAttribute('data-here', s.id === here)
       world.current!.querySelector(`[data-rail="${s.id}"]`)?.toggleAttribute('data-open', s.open)
     }
+    // Туман держится на четыре станции выше. В рисунке он стоит для самой первой.
+    world.current!.querySelector<SVGElement>('[data-fog]')?.style.setProperty('transform', `translateY(${y - scenes[0].map.y}px)`)
   }, [svg, home, here])
 
   // Layout: иначе готовый путь мелькнёт до того, как поезд тронется.
@@ -45,14 +49,14 @@ export default function Map({ course, home, current, ride, onScene }: Props) {
     return drive(world.current!, current!.id, () => setRiding(false))
   }, [svg])
 
-  // В низком окне карта прокручивается: показываем станцию, где человек сейчас.
+  // Карта намного выше окна и прокручивается: показываем станцию, где человек сейчас.
   useLayoutEffect(() => {
     const map = world.current!.parentElement!
-    map.scrollTop = (y / HEIGHT) * world.current!.offsetHeight - map.clientHeight * 0.6
+    map.scrollTop = (y / HEIGHT) * world.current!.offsetHeight - map.clientHeight * 0.57
   }, [y])
 
   // На узком экране карта шире окна: ставим посередине середину между крайними станциями.
-  const xs = scenes.map((s) => s.map.x).concat(soon ? soon.map.x : [])
+  const xs = scenes.map((s) => s.map.x)
   const middle = (Math.min(...xs) + Math.max(...xs)) / 2 / WIDTH
 
   return (
@@ -67,17 +71,23 @@ export default function Map({ course, home, current, ride, onScene }: Props) {
             </button>
           ) : (
             <p className="stop closed" style={place(s.map)} key={s.id}>
-              <strong>{s.title}</strong>
-              <span>Закрыта</span>
+              <strong>{s.title || '?'}</strong>
+              {s.title && <span>Закрыта</span>}
             </p>
           ),
         )}
-        {soon && (
-          <p className="stop closed" style={place(soon.map)}>
-            <strong>{soon.title}</strong>
-            <span>Скоро</span>
+        {soon.map((s, i) => (
+          <p className="stop closed" style={place(s.map)} key={s.map.y}>
+            <strong>{s.title || '?'}</strong>
+            {s.title && <span>{i === 0 && allPassed ? 'Скоро' : 'Закрыта'}</span>}
           </p>
-        )}
+        ))}
+        {chapters.map((c, i) => (
+          <p className="chapter" style={place(c.map)} key={c.map.y}>
+            Глава {i + 1}
+            {c.title && `. ${c.title}`}
+          </p>
+        ))}
       </div>
     </nav>
   )

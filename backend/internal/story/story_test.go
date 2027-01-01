@@ -20,7 +20,7 @@ func TestRealContent(t *testing.T) {
 	}
 }
 
-const pack = `{"id":"xx-yy","target":"xx","native":"yy","name":"N","about":"A","hero":{"name":"HN","job":"HJ","city":"HC","portrait":"face"},"soon":{"title":"ST","map":{"x":30,"y":40}},
+const pack = `{"id":"xx-yy","target":"xx","native":"yy","name":"N","about":"A","hero":{"name":"HN","job":"HJ","city":"HC","portrait":"face"},"soon":[{"id":"s1","title":"ST","map":{"x":30,"y":40}}],"chapters":[{"title":"CT","map":{"x":50,"y":60},"scenes":["s0","s1"]}],
 "foreign":{"letters":"q","lettersHint":"h","words":{}},
 "words":{"w":{"text":"foo","translation":"bar"}},"sounds":[{"letter":"f","hint":"SH","words":["foo"]}],"scenes":["s0"]}`
 
@@ -73,7 +73,9 @@ func TestValidate(t *testing.T) {
 		{"нет итога", `"skills":"SK"`, `"skills":""`, "пустое поле skills"},
 		{"нет текста для карты", `"TS"`, `""`, "пустое поле teaser"},
 		{"станция за краем карты", `"x":10`, `"x":1440`, "нужно место на карте"},
-		{"будущая станция без названия", `"ST"`, `""`, "у soon нужны"},
+		{"будущая станция без названия", `"ST"`, `""`, "в soon нужны"},
+		{"глава без названия", `"CT"`, `""`, "у главы 1 нужны"},
+		{"станции нет в главах", `"scenes":["s0","s1"]}]`, `"scenes":["s0"]}]`, "в главах станции"},
 		{"нет имени героя", `"HN"`, `""`, "hero: пустое поле name"},
 		{"портрет с путём", `"face"`, `"../face.svg"`, "portrait"},
 		{"нет фразы, когда поверили", `"BN"`, `""`, "believed: пустое поле npc"},

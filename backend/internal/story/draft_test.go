@@ -58,6 +58,7 @@ func TestDrafts(t *testing.T) {
 		}
 		maps.Copy(pack["words"].(object), draft["words"].(object))
 		pack["scenes"] = append(pack["scenes"].([]any), draft["scenes"].([]any)...)
+		pack["soon"] = nil // все будущие сцены уже включены
 		write("pack.json", pack)
 
 		c, err := Load(temp)
