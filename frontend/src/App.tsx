@@ -1,8 +1,11 @@
 import { useEffect, useState } from 'react'
 import { getCourses, getMe, logout, type User } from './api'
 import AuthScreen from './AuthScreen'
+import DeleteAccount from './DeleteAccount'
 import Home from './Home'
 import Landing from './Landing'
+import Loading from './Loading'
+import Notice from './Notice'
 import ReviewScreen from './ReviewScreen'
 import SceneScreen from './SceneScreen'
 import Settings from './Settings'
@@ -13,10 +16,20 @@ import Problem from './Problem'
 export default function App() {
   const { data: me, error, reload } = useLoad(getMe, 'me')
 
-  if (error) return <Problem text={error} onRetry={reload} />
-  if (!me) return null
+  // Адрес у сайта один, экраны меняются внутри него.
+  if (location.pathname !== '/') {
+    return (
+      <Notice image="station" title="Ты вышел не на той станции" text="Такой страницы нет. Вернись на главную, история ждёт там.">
+        <div className="actions">
+          <a className="button" href="/">На главную</a>
+        </div>
+      </Notice>
+    )
+  }
+  if (error) return <Problem error={error} onRetry={reload} />
+  if (!me) return <Loading night />
   if (!me.user) return <Guest onDone={reload} />
-  return <Lessons user={me.user} onLogout={() => logout().then(reload)} />
+  return <Lessons user={me.user} onLogout={() => logout().then(reload)} onDeleted={reload} />
 }
 
 // Гость ходит по ссылкам #register и #login, поэтому кнопка «Назад» возвращает его на лендинг.
@@ -43,14 +56,14 @@ function Guest({ onDone }: { onDone: () => void }) {
 }
 
 // passed - сцена, которую закончили только что.
-type Screen = { name: 'home'; passed?: string } | { name: 'settings' } | { name: 'scene'; id: string } | { name: 'review' }
+type Screen = { name: 'home'; passed?: string } | { name: 'settings' } | { name: 'delete' } | { name: 'scene'; id: string } | { name: 'review' }
 
-function Lessons({ user, onLogout }: { user: User; onLogout: () => Promise<void> }) {
+function Lessons({ user, onLogout, onDeleted }: { user: User; onLogout: () => Promise<void>; onDeleted: () => void }) {
   const { data: courses, error, reload } = useLoad(getCourses, 'courses')
   const [screen, setScreen] = useState<Screen>({ name: 'home' })
 
-  if (error) return <Problem text={error} onRetry={reload} />
-  if (!courses) return null
+  if (error) return <Problem error={error} onRetry={reload} />
+  if (!courses) return <Loading night />
 
   const course = courses[0] // выбор курса появится вместе со вторым курсом
   const goHome = () => setScreen({ name: 'home' })
@@ -61,9 +74,13 @@ function Lessons({ user, onLogout }: { user: User; onLogout: () => Promise<void>
     // key: следующая сцена открывается заново, без остатков прошлой.
     return <SceneScreen key={screen.id} course={course} id={screen.id} onScene={goScene} onHome={leaveScene} />
   }
-  if (screen.name === 'review') return <ReviewScreen course={course} onHome={goHome} />
+  if (screen.name === 'review') return <ReviewScreen course={course} onScene={goScene} onHome={goHome} />
   if (screen.name === 'settings') {
-    return <Settings course={course} user={user} onHome={goHome} onLogout={onLogout} />
+    const goDelete = () => setScreen({ name: 'delete' })
+    return <Settings course={course} user={user} onHome={goHome} onLogout={onLogout} onDelete={goDelete} />
+  }
+  if (screen.name === 'delete') {
+    return <DeleteAccount onDeleted={onDeleted} onBack={() => setScreen({ name: 'settings' })} />
   }
   return (
     <Home

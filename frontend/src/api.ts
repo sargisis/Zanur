@@ -71,8 +71,9 @@ export type LineCard = {
   situation?: string // только на ступени situation
   failed: boolean // на этой карточке уже ошибались, а потом ушли с экрана
 }
-// Повторяем либо слово (card), либо реплику (line). Если нет ни того ни другого, на сегодня всё.
-export type Review = { left: number; card?: Card; line?: LineCard }
+// Повторяем либо слово (card), либо реплику (line). Если нет ни того ни другого, на сегодня всё,
+// а next - когда вернётся ближайшая карточка (секунды Unix).
+export type Review = { left: number; next?: number; card?: Card; line?: LineCard }
 
 export type Verdict = 'correct' | 'foreign' | 'trap' | 'typo' | 'wrong'
 export type Checked = {
@@ -92,7 +93,7 @@ export const picture = (course: string, image: string) => `/scenes/${course}/${i
 export const livePicture = (course: string, image: string) => `/scenes/${course}/${image}.live.svg`
 
 // Ошибка от сервера вместе с кодом ответа: по 401 понимаем, что человек не вошёл.
-class ApiError extends Error {
+export class ApiError extends Error {
   status: number
   constructor(status: number, text: string) {
     super(text)
@@ -100,16 +101,19 @@ class ApiError extends Error {
   }
 }
 
+// Код 0 - до сервера не достучались: пропал интернет или сервер не запущен.
+const NO_LINK = 'Связь пропала. Проверь интернет и попробуй ещё раз.'
+
 async function request<T>(path: string, body?: object): Promise<T> {
   let res: Response
   try {
     res = await fetch('/api' + path, body && { method: 'POST', body: JSON.stringify(body) })
   } catch {
-    throw new Error('Нет связи с сервером. Проверь, что он запущен, и попробуй ещё раз.')
+    throw new ApiError(0, NO_LINK)
   }
   const data = await res.json().catch(() => null)
   if (!res.ok || data === null) {
-    throw new ApiError(res.status, data?.error ?? 'Сервер не отвечает. Проверь, что он запущен, и попробуй ещё раз.')
+    throw data?.error ? new ApiError(res.status, data.error) : new ApiError(0, NO_LINK)
   }
   return data
 }
@@ -118,6 +122,8 @@ export type User = { email: string }
 
 export const register = (email: string, password: string) => request<User>('/register', { email, password })
 export const login = (email: string, password: string) => request<User>('/login', { email, password })
+// Почту сервер знает сам, нужен только пароль.
+export const deleteAccount = (password: string) => request<object>('/account/delete', { password })
 export const logout = () => request<object>('/logout', {})
 
 // Без user человек ещё не вошёл, это не ошибка.

@@ -275,6 +275,20 @@ func (l *Learner) Known(course string) (map[string]bool, error) {
 	return known, rows.Err()
 }
 
+// NextDue - когда вернётся ближайшая карточка курса. Нулевое время - карточек впереди нет.
+func (l *Learner) NextDue(course string, now time.Time) (time.Time, error) {
+	var due sql.NullInt64
+	err := l.db.QueryRow(`SELECT MIN(due) FROM (
+		SELECT due FROM cards WHERE user_id = ? AND course = ? AND due > ?
+		UNION ALL
+		SELECT due FROM line_cards WHERE user_id = ? AND course = ? AND due > ?)`,
+		l.user, course, now.Unix(), l.user, course, now.Unix()).Scan(&due)
+	if err != nil || !due.Valid {
+		return time.Time{}, err
+	}
+	return time.Unix(due.Int64, 0), nil
+}
+
 // Passed - реплики курса, которые человек хоть раз прошёл. «Пройти ещё раз» их не стирает.
 func (l *Learner) Passed(course string) (map[string]bool, error) {
 	rows, err := l.db.Query(`SELECT line FROM line_cards WHERE user_id = ? AND course = ?`, l.user, course)

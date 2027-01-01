@@ -1,4 +1,5 @@
 import { getHome, type Course } from './api'
+import Loading from './Loading'
 import Map from './Map'
 import Problem from './Problem'
 import { useLoad } from './useLoad'
@@ -15,8 +16,8 @@ type Props = {
 export default function Home({ course, passed, onScene, onReview, onSettings }: Props) {
   const { data: home, error, reload } = useLoad(() => getHome(course.id), course.id)
 
-  if (error) return <Problem text={error} onRetry={reload} />
-  if (!home) return null
+  if (error) return <Problem error={error} onRetry={reload} />
+  if (!home) return <Loading night />
 
   // Сцены открываются по порядку, поэтому первая непройденная - та, где человек сейчас.
   const current = home.scenes.find((s) => s.open && !s.finished)

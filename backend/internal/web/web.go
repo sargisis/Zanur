@@ -49,6 +49,7 @@ func New(courses []*story.Course, st *store.Store, now func() time.Time) http.Ha
 	mux.HandleFunc("POST /api/register", handle(s.register))
 	mux.HandleFunc("POST /api/login", handle(s.login))
 	mux.HandleFunc("POST /api/logout", handle(s.logout))
+	mux.HandleFunc("POST /api/account/delete", handle(s.deleteAccount))
 	mux.HandleFunc("GET /api/me", handle(s.me))
 	mux.HandleFunc("GET /api/courses", handle(s.listCourses))
 	const c = "/api/courses/{course}"
@@ -446,6 +447,7 @@ func (s *lesson) sceneRestart(c *story.Course, r *http.Request) (any, error) {
 // reviewView - что повторить сейчас: слово или реплику. Сначала идут слова, из них собираются фразы.
 type reviewView struct {
 	Left int           `json:"left"`
+	Next int64         `json:"next,omitempty"` // когда вернётся ближайшая карточка, если сейчас повторять нечего; секунды Unix
 	Card *cardView     `json:"card,omitempty"`
 	Line *lineCardView `json:"line,omitempty"`
 }
@@ -498,6 +500,14 @@ func (s *lesson) review(c *story.Course, _ *http.Request) (any, error) {
 		v.Card = newCardView(c, cards[0])
 	case len(lines) > 0:
 		v.Line = newLineCardView(c, lines[0])
+	default:
+		next, err := s.store.NextDue(c.ID, s.now())
+		if err != nil {
+			return nil, err
+		}
+		if !next.IsZero() {
+			v.Next = next.Unix()
+		}
 	}
 	return v, nil
 }

@@ -3,6 +3,7 @@ import { getScene, picture, restartScene, type Checked, type Course } from './ap
 import AnswerForm from './AnswerForm'
 import Header from './Header'
 import LiveScene from './LiveScene'
+import Loading from './Loading'
 import Passport from './Passport'
 import Problem from './Problem'
 import Suspicion from './Suspicion'
@@ -22,8 +23,8 @@ export default function SceneScreen({ course, id, onScene, onHome }: Props) {
 
   const played = useRef(false) // прошли хоть реплику сейчас, а не просто открыли старый итог
 
-  if (error) return <Problem text={error} onRetry={reload} />
-  if (!scene) return null
+  if (error) return <Problem error={error} onRetry={reload} onHome={() => onHome()} />
+  if (!scene) return <Loading />
 
   async function restart() {
     await restartScene(course.id, id).catch(() => {}) // если связи нет, об этом скажет reload

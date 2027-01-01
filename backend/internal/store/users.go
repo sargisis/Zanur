@@ -31,6 +31,29 @@ func (s *Store) AddUser(email, password string, now time.Time) (User, error) {
 	return User{id, email, password}, err
 }
 
+// DeleteUser стирает человека и всё, что о нём записано: либо всё сразу, либо ничего.
+// Новая таблица с user_id должна попасть сюда, за этим следит TestDeleteUser.
+func (s *Store) DeleteUser(id int64) error {
+	tx, err := s.db.Begin()
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback()
+	for _, query := range []string{
+		`DELETE FROM sessions WHERE user_id = ?`,
+		`DELETE FROM progress WHERE user_id = ?`,
+		`DELETE FROM cards WHERE user_id = ?`,
+		`DELETE FROM line_cards WHERE user_id = ?`,
+		`DELETE FROM answers WHERE user_id = ?`,
+		`DELETE FROM users WHERE id = ?`,
+	} {
+		if _, err := tx.Exec(query, id); err != nil {
+			return err
+		}
+	}
+	return tx.Commit()
+}
+
 // UserByEmail возвращает пустого User, если такого нет.
 func (s *Store) UserByEmail(email string) (User, error) {
 	var u User

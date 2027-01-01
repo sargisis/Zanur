@@ -6,7 +6,7 @@
 
 /* У каждого цвета две версии: light-dark(светлая, тёмная). Какую взять, решает color-scheme:
    по умолчанию система, а после выбора в настройках - data-theme, его ставит theme.js. */
-:root, .landing, .home {
+:root, .landing, .home, .wait-night {
   color-scheme: light dark;
   --bg: light-dark(#eef1f9, #141a36);
   --surface: light-dark(#ffffff, #202950);
@@ -22,8 +22,8 @@
   --good-light: light-dark(#ddf1e6, #1d4440);
 }
 :root[data-theme='light'] { color-scheme: light; }
-:root[data-theme='dark'], .landing.landing, .home.home { color-scheme: dark; } /* на лендинге и карте всегда ночь */
-body:has(.landing, .home) { background: #141a36; }
+:root[data-theme='dark'], .landing.landing, .home.home, .wait-night.wait-night { color-scheme: dark; } /* на лендинге и карте всегда ночь */
+body:has(.landing, .home, .wait-night) { background: #141a36; }
 
 * { box-sizing: border-box; }
 
@@ -145,10 +145,19 @@ button.stop::before { content: ''; position: absolute; bottom: 100%; left: 50%; 
 /* Вход и регистрация */
 .auth .picture { height: 240px; }
 .auth .content { gap: 16px; padding-top: 24px; }
+.auth h1 { margin-bottom: 8px; }
 .field { display: grid; gap: 6px; }
 .field p:empty { display: none; }
 .auth .actions { text-align: center; gap: 20px; }
 .error { color: var(--bad); }
+.delete { flex: 1; display: flex; flex-direction: column; gap: 16px; }
+@media (min-width: 900px) { .delete { flex: none; } }
+button.faint { color: var(--muted); font-weight: 400; }
+
+/* Загрузка: логотип проступает, только если ждать пришлось дольше 0,3 секунды. */
+.wait .logo { font: 600 36px Oswald, 'Arial Narrow', sans-serif; animation: appear-late 0.3s 0.3s both; }
+.wait-night .logo { color: #ffd79a; }
+@keyframes appear-late { from { opacity: 0; } }
 
 /* Лендинг под заставкой. На телефоне блоки идут друг под другом, на компьютере в две колонки. */
 main.landing { display: block; max-width: none; padding: 0; color: var(--ink); background: var(--bg); }

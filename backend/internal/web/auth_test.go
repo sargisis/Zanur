@@ -225,3 +225,47 @@ func TestLogoutFlood(t *testing.T) {
 	c.want(200, "POST", "/api/logout", "")
 	c.want(401, "GET", "/api/me", "")
 }
+
+func TestDeleteAccount(t *testing.T) {
+	c := newClient(t)
+	other := &client{t: t, h: c.h}
+	other.want(200, "POST", "/api/register", account("other@example.com", "другой пароль"))
+	phone := &client{t: t, h: c.h}
+	phone.want(200, "POST", "/api/login", account("test@example.com", "длинный пароль"))
+	for _, who := range []*client{c, other} {
+		call[answerView](who, "POST", "/en-ru/scenes/s0/answer", answer("s0_01", "some bread"))
+	}
+
+	const path = "/api/account/delete"
+	(&client{t: t, h: c.h}).want(401, "POST", path, account("test@example.com", "длинный пароль")) // без входа
+	c.want(403, "POST", path, account("", "другой пароль"))
+	c.want(403, "POST", path, account("other@example.com", "другой пароль")) // чужая почта и пароль не помогут
+	if h := call[homeView](c, "GET", "/en-ru/home", ""); h.Due != 1 {
+		t.Fatalf("неверный пароль что-то удалил: %+v", h)
+	}
+
+	c.want(200, "POST", path, account("", "длинный пароль"))
+	if c.cookie != nil {
+		t.Error("cookie осталась")
+	}
+	phone.want(401, "GET", "/api/me", "") // вход на другом устройстве тоже кончился
+	c.want(401, "POST", "/api/login", account("test@example.com", "длинный пароль"))
+	if h := call[homeView](other, "GET", "/en-ru/home", ""); h.Due != 1 || !h.Scenes[0].Finished {
+		t.Errorf("задело другого человека: %+v", h)
+	}
+
+	c.want(200, "POST", "/api/register", account("test@example.com", "новый пароль"))
+	if h := call[homeView](c, "GET", "/en-ru/home", ""); h.Due != 0 || h.Scenes[0].Started {
+		t.Errorf("новому аккаунту достался старый прогресс: %+v", h)
+	}
+}
+
+// Подбирать пароль на удалении нельзя, как и на входе: счёт у них общий.
+func TestDeleteAttempts(t *testing.T) {
+	c := newClient(t)
+	for range perEmail {
+		c.want(403, "POST", "/api/account/delete", account("", "не тот пароль"))
+	}
+	c.want(429, "POST", "/api/account/delete", account("", "длинный пароль"))
+	(&client{t: t, h: c.h}).want(429, "POST", "/api/login", account("test@example.com", "длинный пароль"))
+}

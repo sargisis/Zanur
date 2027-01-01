@@ -183,6 +183,23 @@ func TestScenesOpenInOrder(t *testing.T) {
 	check("и вторую тоже", true, true, true, false, false)
 }
 
+// Когда повторять нечего, сервер говорит, когда вернётся ближайшая карточка.
+func TestReviewNext(t *testing.T) {
+	c := newClient(t)
+	if r := call[reviewView](c, "GET", "/en-ru/review", ""); r.Left != 0 || r.Next != 0 {
+		t.Errorf("карточек ещё не было: %+v", r)
+	}
+	call[answerView](c, "POST", "/en-ru/scenes/s0/answer", answer("s0_01", "some bread"))
+	if r := call[reviewView](c, "GET", "/en-ru/review", ""); r.Card == nil || r.Next != 0 {
+		t.Errorf("есть что повторить: %+v", r)
+	}
+	call[answerView](c, "POST", "/en-ru/review/answer", answer("bread", "bread"))
+	r := call[reviewView](c, "GET", "/en-ru/review", "")
+	if wait := time.Unix(r.Next, 0).Sub(c.now); r.Left != 0 || wait <= 0 || wait > 48*time.Hour {
+		t.Errorf("реплика вернётся через %v: %+v", wait, r)
+	}
+}
+
 // Каждую сцену настоящего курса можно пройти до конца, слова попадают в повторение.
 func TestWalkRealScenes(t *testing.T) {
 	c := newClient(t)
