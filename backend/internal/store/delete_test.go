@@ -25,6 +25,7 @@ func TestDeleteUser(t *testing.T) {
 			s.AddSession(email, u.ID, now.Add(time.Hour), now),
 			l.SaveProgress("c", "s", Progress{Line: "l"}, []string{"w"}, []LineCard{{ID: "l"}}, now),
 			l.LogAnswer(Answer{Course: "c", At: now}),
+			l.SaveForm("c", "she"),
 		} {
 			if err != nil {
 				t.Fatal(err)

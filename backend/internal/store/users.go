@@ -46,6 +46,7 @@ func (s *Store) DeleteUser(id int64) error {
 		`DELETE FROM cards WHERE user_id = ?`,
 		`DELETE FROM line_cards WHERE user_id = ?`,
 		`DELETE FROM answers WHERE user_id = ?`,
+		`DELETE FROM forms WHERE user_id = ?`,
 		`DELETE FROM users WHERE id = ?`,
 	} {
 		if _, err := tx.Exec(query, id); err != nil {

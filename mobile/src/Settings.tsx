@@ -1,24 +1,39 @@
 import { useState } from 'react'
 import { ScrollView, StyleSheet, View, useColorScheme } from 'react-native'
 import { SafeAreaView } from 'react-native-safe-area-context'
-import type { Course, User } from './api'
+import { chooseForm, type Course, type User } from './api'
 import { recall, remember } from './memory'
 import { chooseTheme, useColors } from './theme'
 import { Button, Round, Segments, Toggle, Txt } from './ui'
 import { useBack } from './useBack'
 
-type Props = { course: Course; user: User; onBack: () => void; onLogout: () => Promise<void>; onDelete: () => void }
+type Props = { course: Course; user: User; onBack: () => void; onForm: () => Promise<void>; onLogout: () => Promise<void>; onDelete: () => void }
 
-export default function Settings({ course, user, onBack, onLogout, onDelete }: Props) {
+export default function Settings({ course, user, onBack, onForm, onLogout, onDelete }: Props) {
   const c = useColors()
   const dark = useColorScheme() === 'dark'
   const [writing, setWriting] = useState(() => recall('writing') === 'yes') // тот же выбор, что кнопка в сцене
-  const [problem, setProblem] = useState('') // не удалось выйти
+  const [problem, setProblem] = useState('') // не удалось выйти или сменить форму
   useBack(onBack)
 
   function choose(i: number) {
     remember('writing', i === 1 ? 'yes' : 'no')
     setWriting(i === 1)
+  }
+
+  const forms = course.forms
+  const form = Math.max(forms.findIndex((f) => f.id === course.form), 0) // не выбирал - первая
+
+  // Реплики приходят с сервера уже в нужной форме, поэтому курс загружаем заново.
+  async function changeForm(i: number) {
+    if (i === form) return
+    setProblem('')
+    try {
+      await chooseForm(course.id, forms[i].id)
+      await onForm()
+    } catch (e) {
+      setProblem((e as Error).message)
+    }
   }
 
   const list = [s.list, { backgroundColor: c.surface }]
@@ -37,6 +52,12 @@ export default function Settings({ course, user, onBack, onLogout, onDelete }: P
             <Txt kind="small" color="muted">{course.name}</Txt>
           </View>
         </View>
+        {forms.length > 0 && (
+          <>
+            <Txt kind="bold">Как о тебе говорить</Txt>
+            <Segments names={forms.map((f) => f.name)} chosen={form} onChoose={changeForm} />
+          </>
+        )}
         <Txt kind="bold">Как отвечать</Txt>
         <Segments names={['Плитки', 'Писать']} chosen={writing ? 1 : 0} onChoose={choose} />
         <View style={list}>

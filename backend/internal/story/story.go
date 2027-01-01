@@ -3,7 +3,6 @@
 package story
 
 import (
-	"encoding/json"
 	"errors"
 	"fmt"
 	"maps"
@@ -32,7 +31,9 @@ type Course struct {
 	Words    map[string]Word    `json:"words"`
 	Sounds   []Sound            `json:"sounds"` // подсказки по произношению, важные первыми
 	SceneIDs []string           `json:"scenes"`
+	Forms    []Form             `json:"forms"` // как о человеке говорить, первая - основная. Может не быть
 	Scenes   []*Scene           `json:"-"`
+	other    map[string]*Course // тот же курс для остальных форм
 }
 
 // Размер рисунка карты, map.svg в папке курса. В этих координатах стоят станции.
@@ -266,8 +267,28 @@ func LoadAll(dir string) ([]*Course, error) {
 }
 
 func Load(dir string) (*Course, error) {
+	c, err := load(dir, "")
+	if err != nil {
+		return nil, err
+	}
+	for _, name := range append([]string{"pack"}, c.SceneIDs...) {
+		used, err := formNames(filepath.Join(dir, name+".json"))
+		if err != nil {
+			return nil, err
+		}
+		for _, form := range used {
+			if !c.HasForm(form) || form == c.Forms[0].ID {
+				return nil, fmt.Errorf("%s.json: в \"as\" форма %q, а в pack.json среди других форм её нет", name, form)
+			}
+		}
+	}
+	return c, c.loadForms(dir)
+}
+
+// load читает и проверяет курс для одной формы. Пусто - основная.
+func load(dir, form string) (*Course, error) {
 	c := &Course{}
-	if err := readJSON(filepath.Join(dir, "pack.json"), c); err != nil {
+	if err := readJSON(filepath.Join(dir, "pack.json"), form, c); err != nil {
 		return nil, err
 	}
 	if c.ID != filepath.Base(dir) {
@@ -275,7 +296,7 @@ func Load(dir string) (*Course, error) {
 	}
 	for _, id := range c.SceneIDs {
 		s := &Scene{}
-		if err := readJSON(filepath.Join(dir, id+".json"), s); err != nil {
+		if err := readJSON(filepath.Join(dir, id+".json"), form, s); err != nil {
 			return nil, err
 		}
 		if s.ID != id {
@@ -384,20 +405,6 @@ func (c *Course) placeSound(sound *Sound) bool {
 	return false
 }
 
-func readJSON(path string, v any) error {
-	f, err := os.Open(path)
-	if err != nil {
-		return err
-	}
-	defer f.Close()
-	d := json.NewDecoder(f)
-	d.DisallowUnknownFields() // опечатка в имени поля - тоже ошибка контента
-	if err := d.Decode(v); err != nil {
-		return fmt.Errorf("%s: %w", filepath.Base(path), err)
-	}
-	return nil
-}
-
 // validate собирает все ошибки сразу, чтобы не чинить их по одной.
 func validate(c *Course) error {
 	var errs []error
@@ -431,6 +438,15 @@ func validate(c *Course) error {
 	}
 
 	required("pack.json", map[string]string{"target": c.Target, "native": c.Native, "name": c.Name, "about": c.About})
+	if len(c.Forms) == 1 {
+		bad("pack.json: форма одна, выбирать не из чего: добавь вторую или убери forms")
+	}
+	for i, f := range c.Forms {
+		required("pack.json, forms", map[string]string{"id": f.ID, "name": f.Name, "example": f.Example})
+		if slices.ContainsFunc(c.Forms[:i], func(g Form) bool { return g.ID == f.ID }) {
+			bad("pack.json: форма %q указана дважды", f.ID)
+		}
+	}
 	required("pack.json, hero", map[string]string{"name": c.Hero.Name, "job": c.Hero.Job, "city": c.Hero.City})
 	if !imageName.MatchString(c.Hero.Portrait) {
 		bad("pack.json: portrait %q - нужно имя файла без пути и .svg", c.Hero.Portrait)

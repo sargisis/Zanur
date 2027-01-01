@@ -54,6 +54,7 @@ func New(courses []*story.Course, st *store.Store, now func() time.Time) http.Ha
 	mux.HandleFunc("GET /api/me", handle(s.me))
 	mux.HandleFunc("GET /api/courses", handle(s.listCourses))
 	const c = "/api/courses/{course}"
+	mux.HandleFunc("POST "+c+"/form", s.course((*lesson).chooseForm))
 	mux.HandleFunc("GET "+c+"/home", s.course((*lesson).home))
 	mux.HandleFunc("GET "+c+"/scenes/{id}", s.course((*lesson).scene))
 	mux.HandleFunc("POST "+c+"/scenes/{id}/answer", s.course((*lesson).sceneAnswer))
@@ -102,7 +103,12 @@ func (s *server) course(h func(*lesson, *story.Course, *http.Request) (any, erro
 		if i < 0 {
 			return nil, httpError{http.StatusNotFound, "Такого курса нет."}
 		}
-		return h(&lesson{s.store.Learner(u.ID), s.now}, s.courses[i], r)
+		l := &lesson{s.store.Learner(u.ID), s.now}
+		form, err := l.store.Form(s.courses[i].ID)
+		if err != nil {
+			return nil, err
+		}
+		return h(l, s.courses[i].As(form), r)
 	})
 }
 
@@ -115,25 +121,44 @@ func writeJSON(w http.ResponseWriter, code int, v any) {
 }
 
 type courseView struct {
-	ID     string     `json:"id"`
-	Target string     `json:"target"`
-	Native string     `json:"native"`
-	Name   string     `json:"name"`
-	About  string     `json:"about"`
-	Keys   []string   `json:"keys"`
-	Voice  string     `json:"voice"` // модель распознавания речи, пусто - голоса у курса нет
-	Hero   story.Hero `json:"hero"`
+	ID     string       `json:"id"`
+	Target string       `json:"target"`
+	Native string       `json:"native"`
+	Name   string       `json:"name"`
+	About  string       `json:"about"`
+	Keys   []string     `json:"keys"`
+	Voice  string       `json:"voice"` // модель распознавания речи, пусто - голоса у курса нет
+	Hero   story.Hero   `json:"hero"`
+	Forms  []story.Form `json:"forms"` // пусто - в языке нет разницы
+	Form   string       `json:"form"`  // что человек выбрал. Пусто - ещё не выбирал
 }
 
 func (s *server) listCourses(w http.ResponseWriter, r *http.Request) (any, error) {
-	if _, err := s.user(w, r); err != nil {
+	u, err := s.user(w, r)
+	if err != nil {
 		return nil, err
 	}
 	views := []courseView{}
 	for _, c := range s.courses {
-		views = append(views, courseView{c.ID, c.Target, c.Native, c.Name, c.About, append([]string{}, c.Keys...), c.Voice, c.Hero})
+		form, err := s.store.Learner(u.ID).Form(c.ID)
+		if err != nil {
+			return nil, err
+		}
+		views = append(views, courseView{c.ID, c.Target, c.Native, c.Name, c.About, append([]string{}, c.Keys...), c.Voice, c.Hero,
+			append([]story.Form{}, c.Forms...), form})
 	}
 	return views, nil
+}
+
+// chooseForm запоминает, как о человеке говорить. Прогресс не меняется: реплики и слова те же, другие только формы.
+func (s *lesson) chooseForm(c *story.Course, r *http.Request) (any, error) {
+	var req struct {
+		Form string `json:"form"`
+	}
+	if err := json.NewDecoder(r.Body).Decode(&req); err != nil || !c.HasForm(req.Form) {
+		return nil, httpError{http.StatusBadRequest, "Такого варианта в курсе нет."}
+	}
+	return struct{}{}, s.store.SaveForm(c.ID, req.Form)
 }
 
 type homeScene struct {
