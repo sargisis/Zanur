@@ -29,7 +29,7 @@ const (
 
 	limitWindow = 15 * time.Minute
 	perEmail    = 10  // попыток входа на одну почту
-	perAddress  = 30  // попыток входа и регистрации с одного адреса
+	perAddress  = 30  // попыток входа и регистрации с одного адреса, выходы считаются отдельно
 	perUser     = 600 // ответов одного человека, живому столько не набрать
 
 	maxHashing = 2 // паролей проверяем одновременно: bcrypt занимает процессор целиком
@@ -150,6 +150,7 @@ func (s *server) hash(ctx context.Context, work func() error) error {
 
 func (s *server) logout(w http.ResponseWriter, r *http.Request) (any, error) {
 	if c, err := r.Cookie(cookieName); err == nil {
+		// Cookie может быть любой, вход для этого не нужен. Без предела такими запросами можно занять базу.
 		if !s.limit.allow("logout address "+address(r), perAddress, s.now()) {
 			return nil, errTooMany
 		}

@@ -3,6 +3,7 @@ package store
 import (
 	"database/sql"
 	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 
@@ -121,5 +122,36 @@ func TestOldProgressGoesToFirstUser(t *testing.T) {
 	var answers int
 	if err := s.db.QueryRow(`SELECT count(*) FROM answers WHERE user_id = 1`).Scan(&answers); err != nil || answers != 1 {
 		t.Errorf("ответов %d (%v)", answers, err)
+	}
+}
+
+// Уборка просроченных сессий идёт по индексу, а не читает всю таблицу. Индекс должен появиться в любой базе:
+// в новой, в созданной до него и в созданной коммитом, который добавлял его прямо в четвёртую миграцию.
+func TestSessionCleanupUsesIndex(t *testing.T) {
+	four := schema + strings.Join(migrations[:4], "") + `PRAGMA user_version = 4;`
+	for name, before := range map[string]string{
+		"новая": "", "без индекса": four, "с индексом": four + `CREATE INDEX sessions_expires ON sessions (expires);`,
+	} {
+		path := filepath.Join(t.TempDir(), "test.db")
+		db, err := sql.Open("sqlite3", path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err := db.Exec(before); err != nil {
+			t.Fatal(name, err)
+		}
+		db.Close()
+		s, err := Open(path)
+		if err != nil {
+			t.Errorf("%s база не открылась: %v", name, err)
+			continue
+		}
+		var id, parent, unused int
+		var plan string
+		err = s.db.QueryRow(`EXPLAIN QUERY PLAN DELETE FROM sessions WHERE expires <= 5`).Scan(&id, &parent, &unused, &plan)
+		if err != nil || !strings.Contains(plan, "sessions_expires") {
+			t.Errorf("%s база, план запроса: %s (%v)", name, plan, err)
+		}
+		s.Close()
 	}
 }
