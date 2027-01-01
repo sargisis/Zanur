@@ -14,16 +14,20 @@ export type Course = {
 // Чужие документы героя: их показывает итог сцены.
 export type Hero = { name: string; job: string; city: string; portrait: string }
 
+export type Point = { x: number; y: number } // место на карте, в координатах рисунка
 export type HomeScene = {
   id: string
   title: string
-  image: string
+  teaser: string
+  map?: Point // нет, пока станция не нарисована
   line: number
   total: number
+  open: boolean // закрытая ждёт, пока пройдут прошлую
   started: boolean
   finished: boolean
 }
-export type Home = { scenes: HomeScene[]; due: number; words: number }
+// soon - станция, до которой история ещё не дошла.
+export type Home = { scenes: HomeScene[]; soon?: { title: string; map: Point }; due: number; words: number }
 
 export type NewWord = { text: string; translation: string }
 export type Line = {

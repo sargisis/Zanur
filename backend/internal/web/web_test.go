@@ -122,7 +122,7 @@ func TestSecondCourse(t *testing.T) {
 
 	// В украинском курсе тоже есть s0 и s0_01, но он не сдвинулся.
 	uk := call[homeView](c, "GET", "/uk-ru/home", "")
-	if uk.Due != 0 || uk.Scenes[0].Started || uk.Scenes[0].Line != 1 || uk.Scenes[0].Image != "train" {
+	if uk.Due != 0 || uk.Scenes[0].Started || uk.Scenes[0].Line != 1 || uk.Scenes[0].Title != "Ночной поезд" {
 		t.Errorf("прогресс смешался: %+v", uk)
 	}
 
@@ -140,6 +140,47 @@ func TestSecondCourse(t *testing.T) {
 	if r := call[reviewView](c, "GET", "/en-ru/review", ""); r.Card == nil {
 		t.Errorf("слово не вернулось через месяц: %+v", r)
 	}
+}
+
+// Сцены открываются по порядку, но открытая уже не закрывается.
+func TestScenesOpenInOrder(t *testing.T) {
+	c := newClient(t)
+	open := func() (got []bool) {
+		t.Helper()
+		for _, s := range call[homeView](c, "GET", "/uk-ru/home", "").Scenes {
+			got = append(got, s.Open)
+		}
+		return got
+	}
+	check := func(when string, want ...bool) {
+		t.Helper()
+		if got := open(); !slices.Equal(got, want) {
+			t.Errorf("%s: %v, ждали %v", when, got, want)
+		}
+	}
+	pass := func(scene string) {
+		t.Helper()
+		for v := (sceneView{}); !v.Finished; {
+			v = call[sceneView](c, "GET", "/uk-ru/scenes/"+scene, "")
+			if v.Line != nil {
+				call[map[string]string](c, "POST", "/uk-ru/scenes/"+scene+"/reveal", answer(v.Line.ID, ""))
+			}
+		}
+	}
+
+	check("в начале", true, false, false, false, false)
+	for _, r := range [][3]string{{"GET", "", ""}, {"POST", "/answer", answer("s1_01", "ні")}, {"POST", "/reveal", answer("s1_01", "")}} {
+		if code, body := c.raw(r[0], "/uk-ru/scenes/s1"+r[1], r[2]); code != http.StatusForbidden || !strings.Contains(body, "закрыта") {
+			t.Errorf("закрытая сцена, %s %s: %d %s", r[0], r[1], code, body)
+		}
+	}
+	pass("s0")
+	check("после первой", true, true, false, false, false)
+	call[struct{}](c, "POST", "/uk-ru/scenes/s0/restart", "")
+	check("первую проходят ещё раз", true, true, false, false, false)
+	pass("s1")
+	call[struct{}](c, "POST", "/uk-ru/scenes/s1/restart", "")
+	check("и вторую тоже", true, true, true, false, false)
 }
 
 // Каждую сцену настоящего курса можно пройти до конца, слова попадают в повторение.
@@ -223,7 +264,7 @@ func TestAnswersDoNotLeak(t *testing.T) {
 	}
 	// «А це ваша валіза?» содержит ответ, поэтому реплика в повторении скрыта.
 	uk := newClient(t)
-	for _, id := range []string{"s0_01", "s0_02", "s0_03", "s0_04"} {
+	for _, id := range []string{"s0_01", "s0_02", "s0_07", "s0_03", "s0_04"} {
 		uk.raw("POST", "/uk-ru/scenes/s0/reveal", answer(id, ""))
 	}
 	for {
@@ -415,8 +456,8 @@ func TestQuestionsGrowInRealScenes(t *testing.T) {
 			say(l[3], bad, 3, false)
 			say(l[3], bad, 4, true)
 			ask(4, 2)
-			for i, level := range []int{2, 1, 0} {
-				say(l[3+i], l[3+i].Accept[0], level, false)
+			for i, line := range l[3:] {
+				say(line, line.Accept[0], max(2-i, 0), false)
 			}
 			if s := call[sceneView](c, "GET", base, ""); !s.Finished {
 				t.Errorf("%s не закончилась: %+v", base, s)

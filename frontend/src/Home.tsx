@@ -1,4 +1,5 @@
-import { getHome, picture, type Course, type HomeScene } from './api'
+import { getHome, type Course } from './api'
+import Map from './Map'
 import Problem from './Problem'
 import { useLoad } from './useLoad'
 
@@ -9,67 +10,54 @@ type Props = {
   onSettings: () => void
 }
 
+// Главная: карта истории и карточка сцены, на которой человек остановился.
 export default function Home({ course, onScene, onReview, onSettings }: Props) {
   const { data: home, error, reload } = useLoad(() => getHome(course.id), course.id)
 
   if (error) return <Problem text={error} onRetry={reload} />
   if (!home) return null
 
-  // Первая непройденная сцена большая, остальные ниже строками.
-  const current = home.scenes.find((s) => !s.finished)
+  // Сцены открываются по порядку, поэтому первая непройденная - та, где человек сейчас.
+  const current = home.scenes.find((s) => s.open && !s.finished)
 
   return (
     <main className="home">
       <header className="row">
         <h1 className="logo">Zanur</h1>
-        <div className="row">
-          <strong className="course">{course.name}</strong>
-          {/* На компьютере настройки в шапке, на телефоне внизу под большим пальцем. Видна всегда одна кнопка. */}
-          <div className="wide-nav">
-            <button className="link" onClick={onSettings}>Настройки</button>
-          </div>
-        </div>
+        <strong className="course">{course.name}</strong>
       </header>
 
-      {current && (
-        <section className="card">
-          <img className="cover" src={picture(course.id, current.image)} alt="" />
-          <div className="card-text">
+      <section className="stop-card">
+        {current ? (
+          <>
             <h2>{current.title}</h2>
-            <p className="muted small">{status(current)}</p>
+            <p className="muted">{current.teaser}</p>
+            <div className="steps" role="img" aria-label={`Пройдено реплик: ${current.line - 1} из ${current.total}`}>
+              {Array.from({ length: current.total }, (_, i) => (
+                <i key={i} className={i < current.line - 1 ? 'full' : ''} />
+              ))}
+            </div>
             <button onClick={() => onScene(current.id)}>{current.started ? 'Продолжить' : 'Начать'}</button>
+          </>
+        ) : (
+          <>
+            <h2>Продолжение следует</h2>
+            <p className="muted">Дальше пути пока нет. Вернись на любую станцию или повтори то, что уже знаешь.</p>
+          </>
+        )}
+        {home.due > 0 && (
+          <div className="row">
+            <div>
+              <strong>К повторению: {home.due}</strong>
+              <p className="muted small">Слова и фразы из сцен</p>
+            </div>
+            <button className="link" onClick={onReview}>Повторить</button>
           </div>
-        </section>
-      )}
+        )}
+        <button className="link quiet" onClick={onSettings}>Настройки</button>
+      </section>
 
-      {home.due > 0 && (
-        <section className="review-card row">
-          <div>
-            <strong>К повторению: {home.due}</strong>
-            <p className="muted small">Слова и фразы из сцен</p>
-          </div>
-          <button className="link" onClick={onReview}>Повторить</button>
-        </section>
-      )}
-
-      {home.scenes.filter((s) => s !== current).map((s) => (
-        <button className="scene-row" key={s.id} onClick={() => onScene(s.id)}>
-          <span className="thumb"><img src={picture(course.id, s.image)} alt="" /></span>
-          <span>
-            <span className="scene-name">{s.title}</span>
-            <span className={s.finished ? 'done small' : 'muted small'}>{status(s)}</span>
-          </span>
-        </button>
-      ))}
-
-      <div className="links home-links">
-        <button className="link" onClick={onSettings}>Настройки</button>
-      </div>
+      <Map course={course} home={home} current={current} onScene={onScene} />
     </main>
   )
-}
-
-function status(s: HomeScene) {
-  if (s.finished) return 'Пройдена'
-  return s.started ? `Реплика ${s.line} из ${s.total}` : `Реплик: ${s.total}`
 }

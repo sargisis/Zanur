@@ -6,7 +6,7 @@
   "about": "Ночной поезд во Львов, чужие документы и слишком внимательный попутчик.",
   "keys": ["і", "ї", "є", "ґ", "'"],
   "voice": "en-ru-uk",
-  "hero": { "name": "Марко", "job": "Журналист", "city": "Полтава", "portrait": "passport" },
+  "hero": { "name": "Марк", "job": "Журналист", "city": "Киев", "portrait": "passport" },
   "foreign": {
     "letters": "ыэъё",
     "lettersHint": "В украинском нет букв «ы», «э», «ъ» и «ё». По ним тебя и узнают.",
@@ -48,7 +48,6 @@
     "valiza": { "text": "валіза", "translation": "чемодан" },
     "ni": { "text": "ні", "translation": "нет" },
     "yidu": { "text": "їду", "translation": "еду" },
-    "druh": { "text": "друг", "translation": "друг", "also": ["приятель"] },
     "zvaty": { "text": "мене звати", "translation": "меня зовут" },
     "vybachte": { "text": "вибачте", "translation": "извините", "also": ["перепрошую", "пробачте"] },
     "potiah": { "text": "потяг", "translation": "поезд", "also": ["поїзд"] },
@@ -73,7 +72,24 @@
       "text": "година", "translation": "час, шестьдесят минут",
       "traps": { "час, часа, часу": "Ловушка! «Час» по-украински - это время. Шестьдесят минут - «година»." }
     },
-    "povirte": { "text": "повірте", "translation": "поверьте", "also": ["вірте"] }
+    "povirte": { "text": "повірте", "translation": "поверьте", "also": ["вірте"] },
+    "zabroniovanyi": { "text": "заброньований", "translation": "забронированный" },
+    "nich": { "text": "ніч", "translation": "ночь" },
+    "piznishe": { "text": "пізніше", "translation": "позже" },
+    "snidanok": { "text": "сніданок", "translation": "завтрак" },
+    "vosma": { "text": "о восьмій", "translation": "в восемь часов" },
+    "poverkh": { "text": "поверх", "translation": "этаж" },
+    "pamiataiu": { "text": "пам'ятаю", "translation": "помню" },
+    "zavzhdy": { "text": "завжди", "translation": "всегда" },
+    "khlib": { "text": "хліб", "translation": "хлеб" },
+    "dvi": { "text": "дві", "translation": "две" },
+    "syr": { "text": "сир", "translation": "творог, сыр" },
+    "kartoplia": { "text": "картопля", "translation": "картошка" },
+    "solodkyi": { "text": "солодкий", "translation": "сладкий" },
+    "yabluko": { "text": "яблуко", "translation": "яблоко" },
+    "shche": { "text": "ще", "translation": "ещё" },
+    "os": { "text": "ось", "translation": "вот" },
+    "krashche": { "text": "краще", "translation": "лучше" }
   },
   "sounds": [
     {
@@ -85,7 +101,7 @@
       "hint": "Всегда два звука слитно: «й» и «и». Начни с «й», язык высоко у нёба: «йиду»."
     },
     {
-      "letter": "г", "words": ["друга", "потяг"],
+      "letter": "г", "words": ["потяг"],
       "hint": "Горло расслаблено, язык ничего не касается. Мягко выдохни с голосом, как в «ага». Голос звучит и в конце слова: не «потях»."
     },
     {
@@ -97,5 +113,5 @@
       "hint": "Твёрже русского «ч», ближе к слитному «тш». Кончик языка подними, середину опусти."
     }
   ],
-  "scenes": ["s0", "s1", "s2"]
+  "scenes": ["s0", "s1", "s2", "s3", "s4"]
 }

@@ -20,11 +20,11 @@ func TestRealContent(t *testing.T) {
 	}
 }
 
-const pack = `{"id":"xx-yy","target":"xx","native":"yy","name":"N","about":"A","hero":{"name":"HN","job":"HJ","city":"HC","portrait":"face"},
+const pack = `{"id":"xx-yy","target":"xx","native":"yy","name":"N","about":"A","hero":{"name":"HN","job":"HJ","city":"HC","portrait":"face"},"soon":{"title":"ST","map":{"x":30,"y":40}},
 "foreign":{"letters":"q","lettersHint":"h","words":{}},
 "words":{"w":{"text":"foo","translation":"bar"}},"sounds":[{"letter":"f","hint":"SH","words":["foo"]}],"scenes":["s0"]}`
 
-const scene = `{"id":"s0","title":"T","image":"pic","intro":"I","ending":"E","believed":{"npc":"BN","npcTranslation":"BT"},"skills":"SK","practice":"PR","lines":[
+const scene = `{"id":"s0","title":"T","image":"pic","teaser":"TS","map":{"x":10,"y":20},"intro":"I","ending":"E","believed":{"npc":"BN","npcTranslation":"BT"},"skills":"SK","practice":"PR","lines":[
 {"id":"a","speaker":"S","npc":"N","npcTranslation":"NT","task":"T","situation":"SF","accept":["foo"],"traps":{"boo":"h","moo":"m"},"reactions":{"boo":{"npc":"R","npcTranslation":"RT"}},"words":["w"],"extraTiles":["boo"],"next":"b"},
 {"id":"b","speaker":"S","npc":"N","npcTranslation":"NT","task":"T","situation":"SB","accept":["bar"],"traps":{},"words":[],"extraTiles":["zoo"],"next":""}],
 "pressure":[{"level":2,"id":"p","speaker":"S","npc":"PN","npcTranslation":"NT","task":"T","accept":["baz"],"traps":{},"words":[],"extraTiles":["zoo"],"next":""},
@@ -71,6 +71,9 @@ func TestValidate(t *testing.T) {
 		{"двум звукам не хватило реплик", `"sounds":[`, `"sounds":[{"letter":"o","hint":"H","words":["foo"]},`, "звук \"f\": нет свободной"},
 		{"нет концовки", `"ending":"E"`, `"ending":""`, "пустое поле ending"},
 		{"нет итога", `"skills":"SK"`, `"skills":""`, "пустое поле skills"},
+		{"нет текста для карты", `"TS"`, `""`, "пустое поле teaser"},
+		{"станция за краем карты", `"x":10`, `"x":1440`, "нужно место на карте"},
+		{"будущая станция без названия", `"ST"`, `""`, "у soon нужны"},
 		{"нет имени героя", `"HN"`, `""`, "hero: пустое поле name"},
 		{"портрет с путём", `"face"`, `"../face.svg"`, "portrait"},
 		{"нет фразы, когда поверили", `"BN"`, `""`, "believed: пустое поле npc"},

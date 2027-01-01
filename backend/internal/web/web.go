@@ -134,29 +134,37 @@ func (s *server) listCourses(w http.ResponseWriter, r *http.Request) (any, error
 }
 
 type homeScene struct {
-	ID       string `json:"id"`
-	Title    string `json:"title"`
-	Image    string `json:"image"`
-	Line     int    `json:"line"` // номер текущей реплики, с 1
-	Total    int    `json:"total"`
-	Started  bool   `json:"started"`
-	Finished bool   `json:"finished"`
+	ID       string       `json:"id"`
+	Title    string       `json:"title"`
+	Teaser   string       `json:"teaser"`
+	Map      *story.Point `json:"map,omitempty"`
+	Line     int          `json:"line"` // номер текущей реплики, с 1
+	Total    int          `json:"total"`
+	Open     bool         `json:"open"` // закрытая ждёт, пока пройдут прошлую
+	Started  bool         `json:"started"`
+	Finished bool         `json:"finished"`
 }
 
 type homeView struct {
+	Soon   *story.Soon `json:"soon,omitempty"`
 	Scenes []homeScene `json:"scenes"`
 	Due    int         `json:"due"`
 	Words  int         `json:"words"` // сколько слов курса уже в повторении
 }
 
 func (s *lesson) home(c *story.Course, _ *http.Request) (any, error) {
-	v := homeView{}
+	v := homeView{Soon: c.Soon}
 	for _, sc := range c.Scenes {
 		p, err := s.store.Progress(c.ID, sc.ID)
 		if err != nil {
 			return nil, err
 		}
-		v.Scenes = append(v.Scenes, homeScene{sc.ID, sc.Title, sc.Image, current(sc, p) + 1, len(sc.Lines), p.Line != "", p.Finished})
+		open, err := s.open(c, sc, p)
+		if err != nil {
+			return nil, err
+		}
+		v.Scenes = append(v.Scenes, homeScene{ID: sc.ID, Title: sc.Title, Teaser: sc.Teaser, Map: sc.Map,
+			Line: current(sc, p) + 1, Total: len(sc.Lines), Open: open, Started: p.Line != "", Finished: p.Finished})
 	}
 	words, err := s.due(c)
 	if err != nil {
@@ -251,10 +259,34 @@ func (s *lesson) progress(c *story.Course, r *http.Request) (*story.Scene, store
 		return nil, store.Progress{}, httpError{http.StatusNotFound, "Такой сцены нет."}
 	}
 	p, err := s.store.Progress(c.ID, sc.ID)
+	if err != nil {
+		return nil, p, err
+	}
+	if open, err := s.open(c, sc, p); err != nil {
+		return nil, p, err
+	} else if !open {
+		return nil, p, httpError{http.StatusForbidden, "Эта станция ещё закрыта. Сначала пройди прошлую."}
+	}
 	if sc.Question(p.Asking) == nil {
 		p.Asking = 0 // вопрос убрали из контента, пока его задавали
 	}
-	return sc, p, err
+	return sc, p, nil
+}
+
+// open - можно ли войти в сцену: история идёт по порядку, новая открывается после прошлой.
+// Начатую не закрываем, и «Пройти ещё раз» на прошлой сцене следующую тоже не закрывает.
+func (s *lesson) open(c *story.Course, sc *story.Scene, p store.Progress) (bool, error) {
+	i := slices.Index(c.Scenes, sc)
+	if i == 0 || p.Line != "" || p.Finished {
+		return true, nil
+	}
+	last := c.Scenes[i-1]
+	before, err := s.store.Progress(c.ID, last.ID)
+	if err != nil || before.Finished {
+		return before.Finished, err
+	}
+	passed, err := s.store.Passed(c.ID)
+	return passed[last.Lines[len(last.Lines)-1].ID], err
 }
 
 // currentLine - на что сейчас отвечают: на реплику сцены или на лишний вопрос.

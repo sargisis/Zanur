@@ -275,6 +275,24 @@ func (l *Learner) Known(course string) (map[string]bool, error) {
 	return known, rows.Err()
 }
 
+// Passed - реплики курса, которые человек хоть раз прошёл. «Пройти ещё раз» их не стирает.
+func (l *Learner) Passed(course string) (map[string]bool, error) {
+	rows, err := l.db.Query(`SELECT line FROM line_cards WHERE user_id = ? AND course = ?`, l.user, course)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	passed := map[string]bool{}
+	for rows.Next() {
+		var id string
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		passed[id] = true
+	}
+	return passed, rows.Err()
+}
+
 // Due - слова курса, которые пора повторить, самые просроченные первыми.
 func (l *Learner) Due(course string, now time.Time) ([]Card, error) {
 	rows, err := l.db.Query(`SELECT word, failed, fsrs FROM cards WHERE user_id = ? AND course = ? AND due <= ?
