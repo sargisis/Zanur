@@ -5,13 +5,14 @@ import { useLoad } from './useLoad'
 
 type Props = {
   course: Course
+  passed?: string // сцена, которую закончили только что
   onScene: (id: string) => void
   onReview: () => void
   onSettings: () => void
 }
 
 // Главная: карта истории и карточка сцены, на которой человек остановился.
-export default function Home({ course, onScene, onReview, onSettings }: Props) {
+export default function Home({ course, passed, onScene, onReview, onSettings }: Props) {
   const { data: home, error, reload } = useLoad(() => getHome(course.id), course.id)
 
   if (error) return <Problem text={error} onRetry={reload} />
@@ -19,6 +20,10 @@ export default function Home({ course, onScene, onReview, onSettings }: Props) {
 
   // Сцены открываются по порядку, поэтому первая непройденная - та, где человек сейчас.
   const current = home.scenes.find((s) => s.open && !s.finished)
+
+  // Поезд едет, только если новая станция открылась прямо сейчас.
+  const before = current && home.scenes[home.scenes.indexOf(current) - 1]
+  const ride = !!passed && before?.id === passed && !current?.started
 
   return (
     <main className="home">
@@ -57,7 +62,7 @@ export default function Home({ course, onScene, onReview, onSettings }: Props) {
         <button className="link quiet" onClick={onSettings}>Настройки</button>
       </section>
 
-      <Map course={course} home={home} current={current} onScene={onScene} />
+      <Map course={course} home={home} current={current} ride={ride} onScene={onScene} />
     </main>
   )
 }

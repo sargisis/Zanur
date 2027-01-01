@@ -1,9 +1,19 @@
 <svg viewBox="0 0 1440 900" fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
 <style>
 /* data-open и data-here ставит Map.tsx: станция открыта, человек сейчас здесь. Путь (data-rail) горит до открытой станции. */
-[data-stop][data-open] > .closed, [data-stop]:not([data-open]) > .open, [data-stop]:not([data-here]) > .here, [data-rail]:not([data-open]) { display: none; }
+[data-stop][data-open] > .closed, [data-stop]:not([data-open]) > .open, [data-stop]:not([data-here]) > .here, [data-rail]:not([data-open]), [data-train]:not([data-ride]) { display: none; }
 /* Туман отступает, когда открылась гостиница. */
 svg:has([data-stop="s3"][data-open]) .mu-near, svg:not(:has([data-stop="s3"][data-open])) .mu-far { display: none; }
+/* Движение взято из Figma, экран «2.07 Карта: Вокзал». */
+.mu-glints { animation: mu-glints 2s ease-in-out infinite alternate; }
+.mu-clouds { animation: mu-clouds 6s ease-in-out infinite alternate; }
+.mu-fog { animation: mu-fog 6s ease-in-out infinite alternate; }
+.mu-halo { transform-box: fill-box; transform-origin: center; animation: mu-halo 2.4s linear infinite; }
+@keyframes mu-glints { from { transform: translateX(-12px); } to { transform: translateX(12px); } }
+@keyframes mu-clouds { from { transform: translateX(-30px); } to { transform: translateX(50px); } }
+@keyframes mu-fog { to { opacity: 0.75; } }
+@keyframes mu-halo { from { opacity: 1; transform: scale(0.75); } to { opacity: 0; transform: scale(2.2); } }
+@media (prefers-reduced-motion: reduce) { .mu-glints, .mu-clouds, .mu-fog, .mu-halo { animation: none; } }
 </style>
 <g>
 <path d="M1440 0H0V900H1440V0Z" fill="url(#mu0)"/>
@@ -718,8 +728,21 @@ svg:has([data-stop="s3"][data-open]) .mu-near, svg:not(:has([data-stop="s3"][dat
 <path opacity="0.35" d="M1038.9 830.4L1045.5 844.2H1042.9L1049.5 859.3H1039L1038.9 830.4Z" fill="#0F1738"/>
 <path d="M1040.9 859H1036.9V863.6H1040.9V859Z" fill="#2A1F3C"/>
 </g>
+<g data-train>
+<g transform="rotate(159.5) translate(-170 -170)"><g>
+<g>
+<path d="M127.3 107.1C80.8 89.7 36.1 94 27.6 116.8C19.1 139.5 50 172.1 96.5 189.5C143.1 206.9 187.7 202.6 196.2 179.8C204.7 157 173.9 124.5 127.3 107.1Z" fill="url(#mu1)"/>
+<path d="M183 186.6L203.6 194.3C206.7 195.5 210.2 193.9 211.3 190.8L214.8 181.4C216 178.3 214.4 174.9 211.3 173.7L190.7 166C187.6 164.8 184.2 166.4 183 169.5L179.5 178.9C178.3 182 179.9 185.4 183 186.6Z" fill="#C93F2B"/>
+<path d="M186.3 183.6L203.1 189.9C205.2 190.6 207.5 189.6 208.3 187.5L210.4 181.9C211.2 179.8 210.1 177.5 208 176.8L191.2 170.4C189.1 169.7 186.8 170.7 186 172.8L183.9 178.4C183.2 180.5 184.2 182.8 186.3 183.6Z" fill="#E8553D"/>
+<path d="M142 173.4L166.4 182.5C171 184.3 176.2 181.9 178 177.2L180.8 169.8C182.5 165.1 180.1 159.9 175.5 158.2L151.1 149.1C146.5 147.3 141.3 149.7 139.6 154.3L136.8 161.8C135 166.5 137.4 171.7 142 173.4Z" fill="#E8553D"/>
+<path d="M161.6 175.4L169.1 178.2C171.1 179 173.4 177.9 174.2 175.8L177 168.4C177.8 166.3 176.7 164 174.7 163.2L167.2 160.4C165.1 159.6 162.8 160.7 162 162.8L159.2 170.2C158.5 172.3 159.5 174.6 161.6 175.4Z" fill="#FFE3A0"/>
+<path d="M149.4 156.4C146.6 155.4 143.4 156.8 142.4 159.7C141.3 162.5 142.7 165.7 145.6 166.7C148.4 167.8 151.6 166.4 152.7 163.5C153.7 160.7 152.3 157.5 149.4 156.4Z" fill="#FFF6DC"/>
+<path d="M183.1 174.9L177.5 172.8" stroke-width="5" stroke-linecap="round" stroke-linejoin="round" stroke="#0F1530"/>
+</g>
+</g></g>
+</g>
 <g data-stop="s3">
-<path class="here" d="M862 746C862 760.9 820.8 773 770 773C719.2 773 678 760.9 678 746C678 731.1 719.2 719 770 719C820.8 719 862 731.1 862 746Z" transform="translate(350 -510)" stroke="#FFD79A" stroke-width="3.5"/>
+<g class="here" transform="translate(350 -510)"><path class="mu-halo" d="M862 746C862 760.9 820.8 773 770 773C719.2 773 678 760.9 678 746C678 731.1 719.2 719 770 719C820.8 719 862 731.1 862 746Z" stroke="#FFD79A" stroke-width="3.5"/></g>
 <g class="closed">
 <path opacity="0.4" d="M1120 264C1174.1 264 1218 253.3 1218 240C1218 226.7 1174.1 216 1120 216C1065.9 216 1022 226.7 1022 240C1022 253.3 1065.9 264 1120 264Z" fill="#151A37"/>
 <path d="M1120 256C1171.9 256 1214 246.2 1214 234C1214 221.8 1171.9 212 1120 212C1068.1 212 1026 221.8 1026 234C1026 246.2 1068.1 256 1120 256Z" fill="#293158"/>
@@ -764,7 +787,7 @@ svg:has([data-stop="s3"][data-open]) .mu-near, svg:not(:has([data-stop="s3"][dat
 </g>
 </g>
 <g data-stop="s2">
-<path class="here" d="M862 746C862 760.9 820.8 773 770 773C719.2 773 678 760.9 678 746C678 731.1 719.2 719 770 719C820.8 719 862 731.1 862 746Z" transform="translate(90 -320)" stroke="#FFD79A" stroke-width="3.5"/>
+<g class="here" transform="translate(90 -320)"><path class="mu-halo" d="M862 746C862 760.9 820.8 773 770 773C719.2 773 678 760.9 678 746C678 731.1 719.2 719 770 719C820.8 719 862 731.1 862 746Z" stroke="#FFD79A" stroke-width="3.5"/></g>
 <g class="closed">
 <path opacity="0.4" d="M860 454C914.1 454 958 443.3 958 430C958 416.7 914.1 406 860 406C805.9 406 762 416.7 762 430C762 443.3 805.9 454 860 454Z" fill="#151A37"/>
 <path d="M860 446C911.9 446 954 436.1 954 424C954 411.9 911.9 402 860 402C808.1 402 766 411.9 766 424C766 436.1 808.1 446 860 446Z" fill="#293158"/>
@@ -813,7 +836,7 @@ svg:has([data-stop="s3"][data-open]) .mu-near, svg:not(:has([data-stop="s3"][dat
 </g>
 </g>
 <g data-stop="s1">
-<path class="here" d="M862 746C862 760.9 820.8 773 770 773C719.2 773 678 760.9 678 746C678 731.1 719.2 719 770 719C820.8 719 862 731.1 862 746Z" transform="translate(380 -132)" stroke="#FFD79A" stroke-width="3.5"/>
+<g class="here" transform="translate(380 -132)"><path class="mu-halo" d="M862 746C862 760.9 820.8 773 770 773C719.2 773 678 760.9 678 746C678 731.1 719.2 719 770 719C820.8 719 862 731.1 862 746Z" stroke="#FFD79A" stroke-width="3.5"/></g>
 <g class="closed">
 <path opacity="0.4" d="M1150 642C1204.1 642 1248 631.3 1248 618C1248 604.7 1204.1 594 1150 594C1095.9 594 1052 604.7 1052 618C1052 631.3 1095.9 642 1150 642Z" fill="#151A37"/>
 <path d="M1150 634C1201.9 634 1244 624.1 1244 612C1244 599.9 1201.9 590 1150 590C1098.1 590 1056 599.9 1056 612C1056 624.1 1098.1 634 1150 634Z" fill="#293158"/>
@@ -860,7 +883,7 @@ svg:has([data-stop="s3"][data-open]) .mu-near, svg:not(:has([data-stop="s3"][dat
 </g>
 </g>
 <g data-stop="s0">
-<path class="here" d="M862 746C862 760.9 820.8 773 770 773C719.2 773 678 760.9 678 746C678 731.1 719.2 719 770 719C820.8 719 862 731.1 862 746Z" transform="translate(0 0)" stroke="#FFD79A" stroke-width="3.5"/>
+<g class="here" transform="translate(0 0)"><path class="mu-halo" d="M862 746C862 760.9 820.8 773 770 773C719.2 773 678 760.9 678 746C678 731.1 719.2 719 770 719C820.8 719 862 731.1 862 746Z" stroke="#FFD79A" stroke-width="3.5"/></g>
 <g class="closed">
 <path opacity="0.4" d="M770 774C824.1 774 868 763.3 868 750C868 736.7 824.1 726 770 726C715.9 726 672 736.7 672 750C672 763.3 715.9 774 770 774Z" fill="#0F1530"/>
 <path d="M770 766C821.9 766 864 756.1 864 744C864 731.9 821.9 722 770 722C718.1 722 676 731.9 676 744C676 756.1 718.1 766 770 766Z" fill="#3A4A96"/>
@@ -909,12 +932,12 @@ svg:has([data-stop="s3"][data-open]) .mu-near, svg:not(:has([data-stop="s3"][dat
 </g>
 </g>
 <g class="mu-fog mu-near">
-<path d="M1120 350C1302.3 350 1450 282.8 1450 200C1450 117.2 1302.3 50 1120 50C937.7 50 790 117.2 790 200C790 282.8 937.7 350 1120 350Z" fill="url(#mu1)"/>
-<path d="M1000 190C1232 190 1420 122.8 1420 40C1420 -42.8 1232 -110 1000 -110C768 -110 580 -42.8 580 40C580 122.8 768 190 1000 190Z" fill="url(#mu2)"/>
+<path d="M1120 350C1302.3 350 1450 282.8 1450 200C1450 117.2 1302.3 50 1120 50C937.7 50 790 117.2 790 200C790 282.8 937.7 350 1120 350Z" fill="url(#mu2)"/>
+<path d="M1000 190C1232 190 1420 122.8 1420 40C1420 -42.8 1232 -110 1000 -110C768 -110 580 -42.8 580 40C580 122.8 768 190 1000 190Z" fill="url(#mu3)"/>
 </g>
 <g class="mu-fog mu-far">
-<path d="M1120 220C1302.3 220 1450 152.8 1450 70C1450 -12.8 1302.3 -80 1120 -80C937.7 -80 790 -12.8 790 70C790 152.8 937.7 220 1120 220Z" fill="url(#mu3)"/>
-<path d="M1000 60C1232 60 1420 -7.2 1420 -90C1420 -172.8 1232 -240 1000 -240C768 -240 580 -172.8 580 -90C580 -7.2 768 60 1000 60Z" fill="url(#mu4)"/>
+<path d="M1120 220C1302.3 220 1450 152.8 1450 70C1450 -12.8 1302.3 -80 1120 -80C937.7 -80 790 -12.8 790 70C790 152.8 937.7 220 1120 220Z" fill="url(#mu4)"/>
+<path d="M1000 60C1232 60 1420 -7.2 1420 -90C1420 -172.8 1232 -240 1000 -240C768 -240 580 -172.8 580 -90C580 -7.2 768 60 1000 60Z" fill="url(#mu5)"/>
 </g>
 <g class="mu-clouds">
 <g>
@@ -940,19 +963,23 @@ svg:has([data-stop="s3"][data-open]) .mu-near, svg:not(:has([data-stop="s3"][dat
 <stop offset="0.5" stop-color="#1A2557"/>
 <stop offset="1" stop-color="#1E2A62"/>
 </linearGradient>
-<radialGradient id="mu1" cx="0" cy="0" r="1" gradientUnits="userSpaceOnUse" gradientTransform="translate(1120 200) scale(330 150)">
+<radialGradient id="mu1" cx="0" cy="0" r="1" gradientUnits="userSpaceOnUse" gradientTransform="translate(111.9 148.3) rotate(-159.5) scale(90 44)">
+<stop stop-color="#FFE9B8" stop-opacity="0.85"/>
+<stop offset="1" stop-color="#FFD79A" stop-opacity="0"/>
+</radialGradient>
+<radialGradient id="mu2" cx="0" cy="0" r="1" gradientUnits="userSpaceOnUse" gradientTransform="translate(1120 200) scale(330 150)">
 <stop stop-color="#8C9ADB" stop-opacity="0.5"/>
 <stop offset="1" stop-color="#8C9ADB" stop-opacity="0"/>
 </radialGradient>
-<radialGradient id="mu2" cx="0" cy="0" r="1" gradientUnits="userSpaceOnUse" gradientTransform="translate(1000 40) scale(420 150)">
+<radialGradient id="mu3" cx="0" cy="0" r="1" gradientUnits="userSpaceOnUse" gradientTransform="translate(1000 40) scale(420 150)">
 <stop stop-color="#8C9ADB" stop-opacity="0.55"/>
 <stop offset="1" stop-color="#8C9ADB" stop-opacity="0"/>
 </radialGradient>
-<radialGradient id="mu3" cx="0" cy="0" r="1" gradientUnits="userSpaceOnUse" gradientTransform="translate(1120 70) scale(330 150)">
+<radialGradient id="mu4" cx="0" cy="0" r="1" gradientUnits="userSpaceOnUse" gradientTransform="translate(1120 70) scale(330 150)">
 <stop stop-color="#8C9ADB" stop-opacity="0.5"/>
 <stop offset="1" stop-color="#8C9ADB" stop-opacity="0"/>
 </radialGradient>
-<radialGradient id="mu4" cx="0" cy="0" r="1" gradientUnits="userSpaceOnUse" gradientTransform="translate(1000 -90) scale(420 150)">
+<radialGradient id="mu5" cx="0" cy="0" r="1" gradientUnits="userSpaceOnUse" gradientTransform="translate(1000 -90) scale(420 150)">
 <stop stop-color="#8C9ADB" stop-opacity="0.55"/>
 <stop offset="1" stop-color="#8C9ADB" stop-opacity="0"/>
 </radialGradient>

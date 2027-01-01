@@ -42,7 +42,8 @@ function Guest({ onDone }: { onDone: () => void }) {
   return <AuthScreen key={hash} isNew={hash === '#register'} onDone={done} />
 }
 
-type Screen = { name: 'home' } | { name: 'settings' } | { name: 'scene'; id: string } | { name: 'review' }
+// passed - сцена, которую закончили только что.
+type Screen = { name: 'home'; passed?: string } | { name: 'settings' } | { name: 'scene'; id: string } | { name: 'review' }
 
 function Lessons({ user, onLogout }: { user: User; onLogout: () => Promise<void> }) {
   const { data: courses, error, reload } = useLoad(getCourses, 'courses')
@@ -53,11 +54,12 @@ function Lessons({ user, onLogout }: { user: User; onLogout: () => Promise<void>
 
   const course = courses[0] // выбор курса появится вместе со вторым курсом
   const goHome = () => setScreen({ name: 'home' })
+  const leaveScene = (passed?: string) => setScreen({ name: 'home', passed })
   const goScene = (id: string) => setScreen({ name: 'scene', id })
 
   if (screen.name === 'scene') {
     // key: следующая сцена открывается заново, без остатков прошлой.
-    return <SceneScreen key={screen.id} course={course} id={screen.id} onScene={goScene} onHome={goHome} />
+    return <SceneScreen key={screen.id} course={course} id={screen.id} onScene={goScene} onHome={leaveScene} />
   }
   if (screen.name === 'review') return <ReviewScreen course={course} onHome={goHome} />
   if (screen.name === 'settings') {
@@ -66,6 +68,7 @@ function Lessons({ user, onLogout }: { user: User; onLogout: () => Promise<void>
   return (
     <Home
       course={course}
+      passed={screen.passed}
       onScene={goScene}
       onReview={() => setScreen({ name: 'review' })}
       onSettings={() => setScreen({ name: 'settings' })}

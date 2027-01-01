@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useRef, useState } from 'react'
 import { getScene, picture, restartScene, type Checked, type Course } from './api'
 import AnswerForm from './AnswerForm'
 import Header from './Header'
@@ -8,7 +8,7 @@ import Problem from './Problem'
 import Suspicion from './Suspicion'
 import { useLoad } from './useLoad'
 
-type Props = { course: Course; id: string; onScene: (id: string) => void; onHome: () => void }
+type Props = { course: Course; id: string; onScene: (id: string) => void; onHome: (passed?: string) => void }
 
 // Enter сразу ведёт дальше, но экран остаётся наверху: там лицо и паспорт, а кнопка на телефоне ниже.
 function focusButton(button: HTMLButtonElement | null) {
@@ -20,6 +20,8 @@ export default function SceneScreen({ course, id, onScene, onHome }: Props) {
   const { data: scene, error, reload } = useLoad(() => getScene(course.id, id), course.id + id)
   const [checked, setChecked] = useState<Checked>() // последний ответ на текущую реплику
 
+  const played = useRef(false) // прошли хоть реплику сейчас, а не просто открыли старый итог
+
   if (error) return <Problem text={error} onRetry={reload} />
   if (!scene) return null
 
@@ -29,10 +31,13 @@ export default function SceneScreen({ course, id, onScene, onHome }: Props) {
   }
 
   async function next() {
+    played.current = true
     await reload()
     setChecked(undefined)
   }
 
+  // Сцену только что прошли: на карте поезд поедет к следующей станции.
+  const goHome = () => onHome(scene.finished && played.current ? id : undefined)
   const line = scene.line
   // Поверили - персонаж улыбается: это лицо первого деления.
   const level = scene.believed ? 1 : (checked?.suspicion ?? scene.suspicion)
@@ -41,7 +46,7 @@ export default function SceneScreen({ course, id, onScene, onHome }: Props) {
   const says = checked?.reaction ?? line
   return (
     <main className={scene.finished ? 'split finished' : 'split'}>
-      <Header onBack={onHome} done={scene.finished ? scene.total : scene.number - 1} total={scene.total} />
+      <Header onBack={goHome} done={scene.finished ? scene.total : scene.number - 1} total={scene.total} />
       {scene.live ? (
         <LiveScene course={course.id} image={scene.image} level={level} />
       ) : (
@@ -113,10 +118,10 @@ export default function SceneScreen({ course, id, onScene, onHome }: Props) {
             {nextScene ? (
               <button ref={focusButton} onClick={() => onScene(nextScene.id)}>Следующая сцена: {nextScene.title}</button>
             ) : (
-              <button ref={focusButton} onClick={onHome}>На главную</button>
+              <button ref={focusButton} onClick={goHome}>На главную</button>
             )}
             <div className="links">
-              {nextScene && <button className="link" onClick={onHome}>На главную</button>}
+              {nextScene && <button className="link" onClick={goHome}>На главную</button>}
               <button className="link" onClick={restart}>Пройти ещё раз</button>
             </div>
           </div>

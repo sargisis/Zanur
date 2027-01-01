@@ -2,14 +2,19 @@ import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties } from
 import { picture, type Course, type Home, type HomeScene } from './api'
 import { loadSvg } from './loadSvg'
 
-type Props = { course: Course; home: Home; current?: HomeScene; onScene: (id: string) => void }
+type Props = { course: Course; home: Home; current?: HomeScene; ride: boolean; onScene: (id: string) => void }
 
 const WIDTH = 1440 // размер рисунка map.svg, в этих же координатах сервер отдаёт станции
 const HEIGHT = 900
+const WAIT = 800 // пауза перед отправлением и сама поездка, в миллисекундах
+const RIDE = 4000
 
 // Карта курса: рисунок, а поверх него подписи станций. Открытая станция - обычная кнопка.
-export default function Map({ course, home, current, onScene }: Props) {
+export default function Map({ course, home, current, ride, onScene }: Props) {
   const [svg, setSvg] = useState('')
+  // Пока поезд в пути, человек ещё не на новой станции.
+  const [riding, setRiding] = useState(ride && !matchMedia('(prefers-reduced-motion: reduce)').matches)
+  const here = riding ? undefined : current?.id
   const world = useRef<HTMLDivElement>(null)
   const { soon } = home
   const scenes = home.scenes.flatMap((s) => (s.map ? [{ ...s, map: s.map }] : []))
@@ -29,10 +34,16 @@ export default function Map({ course, home, current, onScene }: Props) {
   useLayoutEffect(() => {
     for (const s of scenes) {
       world.current!.querySelector(`[data-stop="${s.id}"]`)?.toggleAttribute('data-open', s.open)
-      world.current!.querySelector(`[data-stop="${s.id}"]`)?.toggleAttribute('data-here', s.id === current?.id)
+      world.current!.querySelector(`[data-stop="${s.id}"]`)?.toggleAttribute('data-here', s.id === here)
       world.current!.querySelector(`[data-rail="${s.id}"]`)?.toggleAttribute('data-open', s.open)
     }
-  }, [svg, home])
+  }, [svg, home, here])
+
+  // Layout: иначе готовый путь мелькнёт до того, как поезд тронется.
+  useLayoutEffect(() => {
+    if (!riding || !svg) return
+    return drive(world.current!, current!.id, () => setRiding(false))
+  }, [svg])
 
   // В низком окне карта прокручивается: показываем станцию, где человек сейчас.
   useLayoutEffect(() => {
@@ -50,9 +61,9 @@ export default function Map({ course, home, current, onScene }: Props) {
         <div dangerouslySetInnerHTML={{ __html: svg }} />
         {scenes.map((s) =>
           s.open ? (
-            <button className={s.id === current?.id ? 'stop here' : 'stop'} style={place(s.map)} key={s.id} onClick={() => onScene(s.id)}>
+            <button className={s.id === here ? 'stop here' : 'stop'} style={place(s.map)} key={s.id} onClick={() => onScene(s.id)}>
               <strong>{s.title}</strong>
-              <span>{s.id === current?.id ? 'Ты здесь' : s.finished ? 'Пройдена' : 'Открыта'}</span>
+              <span>{s.id === here ? 'Ты здесь' : s.finished ? 'Пройдена' : 'Открыта'}</span>
             </button>
           ) : (
             <p className="stop closed" style={place(s.map)} key={s.id}>
@@ -73,3 +84,38 @@ export default function Map({ course, home, current, onScene }: Props) {
 }
 
 const place = ({ x, y }: { x: number; y: number }) => ({ left: `${(x / WIDTH) * 100}%`, top: `${(y / HEIGHT) * 100}%` })
+
+// Ведёт поезд по рельсам к станции, а путь загорается за ним. Возвращает, как остановить.
+function drive(world: HTMLElement, id: string, done: () => void) {
+  const train = world.querySelector('[data-train]')
+  const rail = [...world.querySelectorAll<SVGPathElement>(`[data-rail="${id}"] path`)] // три линии одного пути
+  if (!train || rail.length === 0) {
+    done() // станцию или рельсы ещё не нарисовали
+    return
+  }
+  const length = rail[0].getTotalLength()
+  let frame = 0
+  const start = performance.now() + WAIT
+  function step(now: number) {
+    const t = Math.min(Math.max((now - start) / RIDE, 0), 1)
+    const way = length * t * t * (3 - 2 * t) // плавно трогается и тормозит
+    const { x, y } = rail[0].getPointAtLength(way)
+    const back = rail[0].getPointAtLength(Math.max(way - 1, 0))
+    const ahead = rail[0].getPointAtLength(way + 1)
+    const angle = (Math.atan2(ahead.y - back.y, ahead.x - back.x) * 180) / Math.PI
+    train!.setAttribute('transform', `translate(${x} ${y}) rotate(${angle})`)
+    train!.setAttribute('opacity', String(Math.min(t * 10, (1 - t) * 10, 1))) // выезжает и пропадает у станции
+    for (const line of rail) line.style.strokeDasharray = `${way} ${length + 30}`
+    if (t < 1) frame = requestAnimationFrame(step)
+    else finish()
+  }
+  function finish() {
+    cancelAnimationFrame(frame)
+    train!.removeAttribute('data-ride')
+    for (const line of rail) line.style.strokeDasharray = ''
+    done()
+  }
+  train.setAttribute('data-ride', '')
+  step(performance.now())
+  return () => cancelAnimationFrame(frame)
+}
