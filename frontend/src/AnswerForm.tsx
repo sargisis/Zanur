@@ -15,6 +15,7 @@ type Props = {
   base: string // "/scenes/s0", "/review" или "/review/lines"
   item: string // реплика или слово, на которое отвечаем
   tiles?: string[] // если есть, ответ можно собрать из плиток
+  home?: boolean // герой среди своих: про легенду не говорим
   free?: boolean // подсказки нет: неузнанный ответ не считаем ошибкой
   failed?: boolean // на этой карточке уже ошибались до того, как экран открыли
   onChecked?: (checked: Checked) => void // сцена меняет шкалу и реплику персонажа
@@ -23,7 +24,7 @@ type Props = {
 
 // Поле ответа, разбор ошибки и переход дальше. Общее для сцены и повторения.
 // Для новой реплики компонент создаётся заново (key в родителе), поэтому поле само очищается.
-export default function AnswerForm({ course, base, item, tiles, free, failed = false, onChecked, onNext }: Props) {
+export default function AnswerForm({ course, base, item, tiles, home, free, failed = false, onChecked, onNext }: Props) {
   const [typed, setTyped] = useState('')
   const [picked, setPicked] = useState<number[]>([])
   // Выбор «Написать самому» помним и для следующих реплик.
@@ -188,7 +189,7 @@ export default function AnswerForm({ course, base, item, tiles, free, failed = f
         </>
       )}
 
-      <div ref={feedback} aria-live="polite">{checked && <Mistake checked={checked} free={free} />}</div>
+      <div ref={feedback} aria-live="polite">{checked && <Mistake checked={checked} home={home} free={free} />}</div>
       {error && <p role="alert">{error}</p>}
 
       <div className="actions">
@@ -218,19 +219,20 @@ export default function AnswerForm({ course, base, item, tiles, free, failed = f
   )
 }
 
-function Mistake({ checked, free }: { checked: Checked; free?: boolean }) {
+function Mistake({ checked, home, free }: { checked: Checked; home?: boolean; free?: boolean }) {
+  const title = home ? 'Дома так не говорят' : 'Легенда трещит'
   switch (checked.verdict) {
     case 'foreign':
       return (
         <div className="result bad">
-          <h3>Легенда трещит</h3>
-          <p>Тебя выдало слово «{checked.word}». {checked.hint}</p>
+          <h3>{title}</h3>
+          <p>{!home && `Тебя выдало слово «${checked.word}». `}{checked.hint}</p>
         </div>
       )
     case 'trap':
       return (
         <div className="result bad">
-          <h3>Легенда трещит</h3>
+          <h3>{title}</h3>
           <p>{checked.hint}</p>
         </div>
       )

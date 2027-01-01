@@ -122,7 +122,7 @@ func TestSecondCourse(t *testing.T) {
 
 	// В украинском курсе тоже есть s0 и s0_01, но он не сдвинулся.
 	uk := call[homeView](c, "GET", "/uk-ru/home", "")
-	if uk.Due != 0 || uk.Scenes[0].Started || uk.Scenes[0].Line != 1 || uk.Scenes[0].Image != "train" {
+	if uk.Due != 0 || uk.Scenes[0].Started || uk.Scenes[0].Line != 1 || uk.Scenes[0].Title != "Ночной поезд" {
 		t.Errorf("прогресс смешался: %+v", uk)
 	}
 
@@ -142,6 +142,159 @@ func TestSecondCourse(t *testing.T) {
 	}
 }
 
+// Сцены открываются по порядку, но открытая уже не закрывается.
+func TestScenesOpenInOrder(t *testing.T) {
+	c := newClient(t)
+	open := func() (got []bool) {
+		t.Helper()
+		for _, s := range call[homeView](c, "GET", "/uk-ru/home", "").Scenes {
+			got = append(got, s.Open)
+		}
+		return got
+	}
+	check := func(when string, want ...bool) { // остальные сцены закрыты
+		t.Helper()
+		got := open()
+		if !slices.Equal(got[:len(want)], want) || slices.Contains(got[len(want):], true) {
+			t.Errorf("%s: %v, ждали %v", when, got, want)
+		}
+	}
+	pass := func(scene string) {
+		t.Helper()
+		for v := (sceneView{}); !v.Finished; {
+			v = call[sceneView](c, "GET", "/uk-ru/scenes/"+scene, "")
+			if v.Line != nil {
+				call[map[string]string](c, "POST", "/uk-ru/scenes/"+scene+"/reveal", answer(v.Line.ID, ""))
+			}
+		}
+	}
+
+	check("в начале", true, false)
+	for _, r := range [][3]string{{"GET", "", ""}, {"POST", "/answer", answer("s1_01", "ні")}, {"POST", "/reveal", answer("s1_01", "")}} {
+		if code, body := c.raw(r[0], "/uk-ru/scenes/s1"+r[1], r[2]); code != http.StatusForbidden || !strings.Contains(body, "закрыта") {
+			t.Errorf("закрытая сцена, %s %s: %d %s", r[0], r[1], code, body)
+		}
+	}
+	pass("s0")
+	check("после первой", true, true, false)
+	call[struct{}](c, "POST", "/uk-ru/scenes/s0/restart", "")
+	check("первую проходят ещё раз", true, true, false)
+	pass("s1")
+	call[struct{}](c, "POST", "/uk-ru/scenes/s1/restart", "")
+	check("и вторую тоже", true, true, true, false)
+}
+
+// Когда повторять нечего, сервер говорит, когда вернётся ближайшая карточка.
+func TestReviewNext(t *testing.T) {
+	c := newClient(t)
+	if r := call[reviewView](c, "GET", "/en-ru/review", ""); r.Left != 0 || r.Next != 0 {
+		t.Errorf("карточек ещё не было: %+v", r)
+	}
+	call[answerView](c, "POST", "/en-ru/scenes/s0/answer", answer("s0_01", "some bread"))
+	if r := call[reviewView](c, "GET", "/en-ru/review", ""); r.Card == nil || r.Next != 0 {
+		t.Errorf("есть что повторить: %+v", r)
+	}
+	call[answerView](c, "POST", "/en-ru/review/answer", answer("bread", "bread"))
+	r := call[reviewView](c, "GET", "/en-ru/review", "")
+	if wait := time.Unix(r.Next, 0).Sub(c.now); r.Left != 0 || wait <= 0 || wait > 48*time.Hour {
+		t.Errorf("реплика вернётся через %v: %+v", wait, r)
+	}
+}
+
+// Названия станций и глав, до которых не дошли, в браузер не уходят.
+func TestMapKeepsSecrets(t *testing.T) {
+	c := newClient(t)
+	pass := func(scene string) {
+		for v := (sceneView{}); !v.Finished; {
+			v = call[sceneView](c, "GET", "/uk-ru/scenes/"+scene, "")
+			if v.Line != nil {
+				call[map[string]string](c, "POST", "/uk-ru/scenes/"+scene+"/reveal", answer(v.Line.ID, ""))
+			}
+		}
+	}
+	see := func(when string, want, secret []string) homeView {
+		t.Helper()
+		_, body := c.raw("GET", "/uk-ru/home", "")
+		for _, s := range want {
+			if !strings.Contains(body, s) {
+				t.Errorf("%s: нет %q", when, s)
+			}
+		}
+		for _, s := range secret {
+			if strings.Contains(body, s) {
+				t.Errorf("%s: видно %q", when, s)
+			}
+		}
+		return call[homeView](c, "GET", "/uk-ru/home", "")
+	}
+	see("в начале", []string{"Кафе", "Тебя не знают"}, []string{"Гостиница", "Рынок", "Аптека", "Дом", "Тебе что-то нужно"})
+	for _, s := range []string{"s0", "s1", "s2"} {
+		pass(s)
+	}
+	h := see("вторая глава", []string{"Гостиница", "Рынок", "Аптека", "Тебе что-то нужно"}, []string{"Редакция", "Здесь знали Марка"})
+	if len(h.Chapters) != 4 {
+		t.Fatalf("глав %d", len(h.Chapters))
+	}
+}
+
+// Станция, для которой сцены ещё нет: пока не всё пройдено, о ней ничего не рассказываем.
+func TestSoon(t *testing.T) {
+	c := newClient(t)
+	if h := call[homeView](c, "GET", "/en-ru/home", ""); len(h.Soon) != 1 || h.Soon[0].Title != "Пекарня" || h.Soon[0].Teaser != "" {
+		t.Errorf("в начале: %+v", h.Soon)
+	}
+	call[answerView](c, "POST", "/en-ru/scenes/s0/answer", answer("s0_01", "some bread"))
+	if h := call[homeView](c, "GET", "/en-ru/home", ""); h.Soon[0].Teaser != "Печь уже горячая." {
+		t.Errorf("всё пройдено: %+v", h.Soon)
+	}
+}
+
+// Дома подозрения нет, а в финале человек называет своё имя, и оно попадает в паспорт.
+func TestHomeAndOwnName(t *testing.T) {
+	c := newClient(t)
+	courses, err := story.LoadAll("../../content")
+	if err != nil {
+		t.Fatal(err)
+	}
+	course := courses[slices.IndexFunc(courses, func(c *story.Course) bool { return c.ID == "uk-ru" })]
+	for _, sc := range course.Scenes {
+		base := "/uk-ru/scenes/" + sc.ID
+		for _, l := range sc.Lines {
+			if sc.Home && !l.Name {
+				if v := call[sceneAnswerView](c, "POST", base+"/answer", answer(l.ID, "ы")); v.Verdict != "foreign" || v.Suspicion != 0 || v.Pressure {
+					t.Errorf("%s, дома за слово не подозревают: %+v", l.ID, v)
+				}
+			}
+			if !l.Name {
+				call[map[string]string](c, "POST", base+"/reveal", answer(l.ID, ""))
+				continue
+			}
+			if v := call[sceneView](c, "GET", base, ""); len(v.Line.Tiles) != 0 || v.Name != "" {
+				t.Errorf("имя из плиток не собрать: %+v", v.Line)
+			}
+			for text, want := range map[string]string{
+				"Мене звати": "wrong", "Мене звати Марк": "trap", "Меня зовут Саргис": "foreign", "да": "foreign",
+				"я не хочу казати своє ім'я": "wrong",
+			} {
+				if v := call[sceneAnswerView](c, "POST", base+"/answer", answer(l.ID, text)); string(v.Verdict) != want {
+					t.Errorf("%q: %s, ждали %s", text, v.Verdict, want)
+				}
+			}
+			// Буква «э» в имени родной язык не выдаёт.
+			if v := call[sceneAnswerView](c, "POST", base+"/answer", answer(l.ID, "мене звати Эльвира О'Ніл")); v.Verdict != "correct" || v.Answer != "мене звати Эльвира О'Ніл" {
+				t.Fatalf("имя не приняли: %+v", v)
+			}
+		}
+		v := call[sceneView](c, "GET", base, "")
+		if !v.Finished || sc.Home && v.Believed == nil {
+			t.Fatalf("%s: %+v", sc.ID, v)
+		}
+		if last := sc == course.Scenes[len(course.Scenes)-1]; last != (v.Name == "Эльвира О'Ніл") {
+			t.Errorf("%s: имя в паспорте %q", sc.ID, v.Name)
+		}
+	}
+}
+
 // Каждую сцену настоящего курса можно пройти до конца, слова попадают в повторение.
 func TestWalkRealScenes(t *testing.T) {
 	c := newClient(t)
@@ -157,7 +310,11 @@ func TestWalkRealScenes(t *testing.T) {
 				if v.Number != i+1 || v.Line == nil || v.Line.ID != l.ID {
 					t.Fatalf("%s: ждали %s, получили %+v", base, l.ID, v)
 				}
-				call[answerView](c, "POST", base+"/answer", answer(l.ID, l.Accept[0]))
+				text := l.Accept[0]
+				if l.Name {
+					text += " Саргіс"
+				}
+				call[answerView](c, "POST", base+"/answer", answer(l.ID, text))
 			}
 			v := call[sceneView](c, "GET", base, "")
 			if !v.Finished || v.Skills != sc.Skills || v.Practice != sc.Practice || v.Live != sc.Live || v.Believed == nil || *v.Believed != sc.Believed {
@@ -223,7 +380,7 @@ func TestAnswersDoNotLeak(t *testing.T) {
 	}
 	// «А це ваша валіза?» содержит ответ, поэтому реплика в повторении скрыта.
 	uk := newClient(t)
-	for _, id := range []string{"s0_01", "s0_02", "s0_03", "s0_04"} {
+	for _, id := range []string{"s0_01", "s0_02", "s0_07", "s0_03", "s0_04"} {
 		uk.raw("POST", "/uk-ru/scenes/s0/reveal", answer(id, ""))
 	}
 	for {
@@ -381,6 +538,9 @@ func TestQuestionsGrowInRealScenes(t *testing.T) {
 	}
 	for _, course := range courses {
 		for _, sc := range course.Scenes {
+			if sc.Home {
+				continue // среди своих подозрения нет
+			}
 			base := "/" + course.ID + "/scenes/" + sc.ID
 			bad := string([]rune(course.Foreign.Letters)[0]) // буква родного языка поднимает подозрение
 			say := func(l story.Line, text string, level int, pressure bool) {
@@ -415,8 +575,8 @@ func TestQuestionsGrowInRealScenes(t *testing.T) {
 			say(l[3], bad, 3, false)
 			say(l[3], bad, 4, true)
 			ask(4, 2)
-			for i, level := range []int{2, 1, 0} {
-				say(l[3+i], l[3+i].Accept[0], level, false)
+			for i, line := range l[3:] {
+				say(line, line.Accept[0], max(2-i, 0), false)
 			}
 			if s := call[sceneView](c, "GET", base, ""); !s.Finished {
 				t.Errorf("%s не закончилась: %+v", base, s)

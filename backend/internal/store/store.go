@@ -257,6 +257,17 @@ func (l *Learner) LogAnswer(a Answer) error {
 	return err
 }
 
+// LastCorrect - последний верный ответ на реплику, как его написал человек. Пусто - верного не было.
+func (l *Learner) LastCorrect(course, line string) (string, error) {
+	var text string
+	err := l.db.QueryRow(`SELECT text FROM answers WHERE user_id = ? AND course = ? AND item = ? AND verdict = 'correct'
+		ORDER BY rowid DESC LIMIT 1`, l.user, course, line).Scan(&text)
+	if errors.Is(err, sql.ErrNoRows) {
+		err = nil
+	}
+	return text, err
+}
+
 // Known - слова курса, для которых уже есть карточки.
 func (l *Learner) Known(course string) (map[string]bool, error) {
 	rows, err := l.db.Query(`SELECT word FROM cards WHERE user_id = ? AND course = ?`, l.user, course)
@@ -273,6 +284,38 @@ func (l *Learner) Known(course string) (map[string]bool, error) {
 		known[w] = true
 	}
 	return known, rows.Err()
+}
+
+// NextDue - когда вернётся ближайшая карточка курса. Нулевое время - карточек впереди нет.
+func (l *Learner) NextDue(course string, now time.Time) (time.Time, error) {
+	var due sql.NullInt64
+	err := l.db.QueryRow(`SELECT MIN(due) FROM (
+		SELECT due FROM cards WHERE user_id = ? AND course = ? AND due > ?
+		UNION ALL
+		SELECT due FROM line_cards WHERE user_id = ? AND course = ? AND due > ?)`,
+		l.user, course, now.Unix(), l.user, course, now.Unix()).Scan(&due)
+	if err != nil || !due.Valid {
+		return time.Time{}, err
+	}
+	return time.Unix(due.Int64, 0), nil
+}
+
+// Passed - реплики курса, которые человек хоть раз прошёл. «Пройти ещё раз» их не стирает.
+func (l *Learner) Passed(course string) (map[string]bool, error) {
+	rows, err := l.db.Query(`SELECT line FROM line_cards WHERE user_id = ? AND course = ?`, l.user, course)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	passed := map[string]bool{}
+	for rows.Next() {
+		var id string
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		passed[id] = true
+	}
+	return passed, rows.Err()
 }
 
 // Due - слова курса, которые пора повторить, самые просроченные первыми.

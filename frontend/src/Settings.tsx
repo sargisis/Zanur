@@ -2,21 +2,22 @@ import { useState } from 'react'
 import { getHome, type Course, type User } from './api'
 import Fact from './Fact'
 import Header from './Header'
+import Loading from './Loading'
 import Problem from './Problem'
 import { chooseTheme, currentTheme, type Theme } from './theme'
 import { useLoad } from './useLoad'
 
-type Props = { course: Course; user: User; onHome: () => void; onLogout: () => Promise<void> }
+type Props = { course: Course; user: User; onHome: () => void; onLogout: () => Promise<void>; onDelete: () => void }
 
-export default function Settings({ course, user, onHome, onLogout }: Props) {
+export default function Settings({ course, user, onHome, onLogout, onDelete }: Props) {
   const { data: home, error, reload } = useLoad(() => getHome(course.id), course.id)
   // Тот же выбор, что у кнопки «Написать самому» в сцене. Хранится в браузере, см. AnswerForm.
   const [writing, setWriting] = useState(() => localStorage.getItem('writing') === 'yes')
   const [theme, setTheme] = useState(currentTheme)
   const [problem, setProblem] = useState('') // не удалось выйти
 
-  if (error) return <Problem text={error} onRetry={reload} />
-  if (!home) return null
+  if (error) return <Problem error={error} onRetry={reload} onHome={onHome} />
+  if (!home) return <Loading />
 
   function choose(value: boolean) {
     localStorage.setItem('writing', value ? 'yes' : 'no')
@@ -64,6 +65,7 @@ export default function Settings({ course, user, onHome, onLogout }: Props) {
         <button className="link" onClick={() => onLogout().catch((e: Error) => setProblem(e.message))}>
           Выйти из аккаунта
         </button>
+        <button className="link faint" onClick={onDelete}>Удалить аккаунт</button>
       </div>
     </main>
   )

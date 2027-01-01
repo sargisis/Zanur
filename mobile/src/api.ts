@@ -1,0 +1,99 @@
+import Constants from 'expo-constants'
+// Типы общие с сайтом: в приложение попадают только они, сам код сайта сюда не тянется.
+import type { Checked, Course, Home, Review, Scene, User } from '../../frontend/src/api'
+
+export type { Checked, Course, Home, HomeScene, LineCard, Review, Scene, User } from '../../frontend/src/api'
+
+// Приложение пришло на телефон с компьютера, значит и сервер там же, на порту 8080.
+// Другой адрес можно задать так: EXPO_PUBLIC_API=http://192.168.1.5:8080
+const computer = Constants.expoConfig?.hostUri?.split(':')[0]
+const server = process.env.EXPO_PUBLIC_API ?? `http://${computer}:8080`
+
+export class ApiError extends Error {
+  status: number
+  constructor(status: number, text: string) {
+    super(text)
+    this.status = status
+  }
+}
+
+// Код 0 - до сервера не достучались.
+const noLink = () => new ApiError(0, 'Связь пропала. Проверь интернет и попробуй ещё раз.')
+const WAIT = 10_000 // дольше сервер не ждём: телефон мог выйти из домашней сети
+
+// Cookie с сессией телефон хранит и отправляет сам, как браузер.
+async function request<T>(path: string, body?: object): Promise<T> {
+  const stop = new AbortController()
+  const timer = setTimeout(() => stop.abort(), WAIT)
+  try {
+    const res = await fetch(server + '/api' + path, {
+      credentials: 'include',
+      signal: stop.signal,
+      ...(body && { method: 'POST', body: JSON.stringify(body) }),
+    })
+    const data = await res.json()
+    if (!res.ok) throw data?.error ? new ApiError(res.status, data.error) : noLink()
+    return data
+  } catch (e) {
+    throw e instanceof ApiError ? e : noLink()
+  } finally {
+    clearTimeout(timer)
+  }
+}
+
+export const login = (email: string, password: string) => request<User>('/login', { email, password })
+export const logout = () => request<object>('/logout', {})
+
+// Без user человек ещё не вошёл, это не ошибка.
+export async function getMe(): Promise<{ user?: User }> {
+  try {
+    return { user: await request<User>('/me') }
+  } catch (e) {
+    if (e instanceof ApiError && e.status === 401) return {}
+    throw e
+  }
+}
+
+// Сессия кончилась посреди занятия: App показывает вход.
+let signedOut = () => {}
+export const onSignedOut = (action: () => void) => {
+  signedOut = action
+}
+
+async function lesson<T>(path: string, body?: object): Promise<T> {
+  try {
+    return await request<T>('/courses' + path, body)
+  } catch (e) {
+    if (e instanceof ApiError && e.status === 401) signedOut()
+    throw e
+  }
+}
+
+export const getCourses = () => lesson<Course[]>('')
+export const getHome = (course: string) => lesson<Home>(`/${course}/home`)
+export const getScene = (course: string, id: string) => lesson<Scene>(`/${course}/scenes/${id}`)
+export const restartScene = (course: string, id: string) => lesson<object>(`/${course}/scenes/${id}/restart`, {})
+export const getReview = (course: string) => lesson<Review>(`/${course}/review`)
+
+// base - "/scenes/s0", "/review" или "/review/lines": отвечают везде одинаково.
+export const sendAnswer = (course: string, base: string, item: string, text: string) =>
+  lesson<Checked>(`/${course}${base}/answer`, { item, text })
+export const reveal = (course: string, base: string, item: string) =>
+  lesson<{ answer: string }>(`/${course}${base}/reveal`, { item })
+
+// Рисунок текстом. Скачанный держим в памяти: он нужен на каждой реплике. Не загрузился - пустая строка.
+const pictures = new Map<string, string>()
+export async function getPicture(course: string, file: string) {
+  const path = `/scenes/${course}/${file}.svg`
+  const known = pictures.get(path)
+  if (known) return known
+  try {
+    const res = await fetch(server + path)
+    const text = await res.text()
+    if (!res.ok || !text.startsWith('<svg')) return ''
+    pictures.set(path, text)
+    return text
+  } catch {
+    return ''
+  }
+}

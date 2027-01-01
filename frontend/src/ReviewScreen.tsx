@@ -1,20 +1,22 @@
 import { useState } from 'react'
-import { getReview, picture, type Course, type LineCard } from './api'
+import { getHome, getReview, picture, type Course, type LineCard } from './api'
 import AnswerForm, { type Outcome } from './AnswerForm'
 import Header from './Header'
+import Loading from './Loading'
+import Notice from './Notice'
 import Problem from './Problem'
 import ReviewSummary, { type Reviewed } from './ReviewSummary'
 import { useLoad } from './useLoad'
 
-type Props = { course: Course; onHome: () => void }
+type Props = { course: Course; onScene: (id: string) => void; onHome: () => void }
 
-export default function ReviewScreen({ course, onHome }: Props) {
+export default function ReviewScreen({ course, onScene, onHome }: Props) {
   const { data: review, error, reload } = useLoad(() => getReview(course.id), course.id)
   const [total, setTotal] = useState(0) // сколько карточек было в начале, для полоски прогресса
   const [done, setDone] = useState<Reviewed[]>([]) // что повторили, для итога
 
-  if (error) return <Problem text={error} onRetry={reload} />
-  if (!review) return null
+  if (error) return <Problem error={error} onRetry={reload} onHome={onHome} />
+  if (!review) return <Loading />
   if (review.left > total) setTotal(review.left)
 
   const { card, line } = review
@@ -82,6 +84,32 @@ export default function ReviewScreen({ course, onHome }: Props) {
     )
   }
 
+  // Открыли повторение, а карточек нет: например, всё уже повторили в другой вкладке.
+  if (done.length === 0) {
+    const play = async () => {
+      const home = await getHome(course.id).catch(() => undefined)
+      const scene = home?.scenes.find((s) => s.open && !s.finished)
+      if (scene) onScene(scene.id)
+      else onHome()
+    }
+    return (
+      <Notice
+        image="train"
+        title="Пока нечего повторять"
+        text={
+          review.next
+            ? `Слова вернутся, когда ты начнёшь их забывать. Ближайшее - ${when(new Date(review.next * 1000))}.`
+            : 'Слова появятся здесь, когда ты встретишь их в истории.'
+        }
+      >
+        <div className="actions">
+          <button autoFocus onClick={play}>Продолжить историю</button>
+          <button className="link" onClick={onHome}>На главную</button>
+        </div>
+      </Notice>
+    )
+  }
+
   return (
     <main className="with-bar">
       <Header onBack={onHome} />
@@ -92,6 +120,15 @@ export default function ReviewScreen({ course, onHome }: Props) {
       </div>
     </main>
   )
+}
+
+// Сегодня и завтра называем словом, дальше датой.
+function when(date: Date) {
+  const now = new Date()
+  const day = (add: number) => new Date(now.getFullYear(), now.getMonth(), now.getDate() + add).toDateString()
+  if (date.toDateString() === day(0)) return 'сегодня, чуть позже'
+  if (date.toDateString() === day(1)) return 'завтра'
+  return date.toLocaleDateString('ru', { day: 'numeric', month: 'long' })
 }
 
 // Чем выше ступень, тем меньше подсказки: готовая фраза, ситуация, ничего.

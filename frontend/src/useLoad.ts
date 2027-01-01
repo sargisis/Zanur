@@ -4,14 +4,14 @@ import { useCallback, useEffect, useState } from 'react'
 // key меняется, когда загружать нужно уже другое.
 export function useLoad<T>(load: () => Promise<T>, key: string) {
   const [data, setData] = useState<T>()
-  const [error, setError] = useState('')
+  const [error, setError] = useState<Error>()
 
   const reload = useCallback(async () => {
     try {
       setData(await load())
-      setError('')
+      setError(undefined)
     } catch (e) {
-      setError((e as Error).message)
+      setError(e as Error)
     }
     // load создаётся заново при каждой отрисовке, поэтому следим только за key.
   }, [key])

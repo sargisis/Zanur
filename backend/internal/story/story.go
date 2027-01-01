@@ -26,11 +26,44 @@ type Course struct {
 	Keys     []string           `json:"keys"`  // буквы, которых нет на родной раскладке
 	Voice    string             `json:"voice"` // модель распознавания речи: файл в frontend/public/voice без .bin. Может не быть
 	Hero     Hero               `json:"hero"`
+	Chapters []Chapter          `json:"chapters"` // главы на карте. Может не быть
+	Soon     []Soon             `json:"soon"`     // станции, для которых сцены ещё нет, по порядку истории
 	Foreign  check.ForeignRules `json:"foreign"`
 	Words    map[string]Word    `json:"words"`
 	Sounds   []Sound            `json:"sounds"` // подсказки по произношению, важные первыми
 	SceneIDs []string           `json:"scenes"`
 	Scenes   []*Scene           `json:"-"`
+}
+
+// Размер рисунка карты, map.svg в папке курса. В этих координатах стоят станции.
+const mapWidth, mapHeight = 1440, 2500
+
+// Point - место станции на карте: середина верхнего края подписи.
+type Point struct {
+	X int `json:"x"`
+	Y int `json:"y"`
+}
+
+func (p Point) onMap() bool { return p.X > 0 && p.X < mapWidth && p.Y > 0 && p.Y < mapHeight }
+
+// Soon - станция, которая ещё строится: сцены для неё нет.
+type Soon struct {
+	ID     string `json:"id"` // id будущей сцены
+	Title  string `json:"title"`
+	Teaser string `json:"teaser"` // что сказать, когда всё до неё пройдено. Может не быть
+	Map    Point  `json:"map"`
+}
+
+// Chapter - глава: какие станции в неё входят, вместе с будущими.
+type Chapter struct {
+	Title  string   `json:"title"`
+	Map    Point    `json:"map"`
+	Scenes []string `json:"scenes"`
+}
+
+// Chapter - номер главы, в которую входит сцена, с 0. Глав у курса может не быть, тогда всё в нулевой.
+func (c *Course) Chapter(scene string) int {
+	return max(slices.IndexFunc(c.Chapters, func(ch Chapter) bool { return slices.Contains(ch.Scenes, scene) }), 0)
 }
 
 // Hero - чужие документы, под которыми живёт человек. Их показывает итог сцены.
@@ -61,8 +94,11 @@ func (w Word) Accept() []string { return append([]string{w.Text}, w.Also...) }
 type Scene struct {
 	ID     string `json:"id"`
 	Title  string `json:"title"`
-	Image  string `json:"image"` // имя файла в frontend/public/scenes/<курс> без .svg
-	Live   bool   `json:"live"`  // у рисунка есть живая версия, <image>.live.svg
+	Image  string `json:"image"`  // имя файла в frontend/public/scenes/<курс> без .svg
+	Home   bool   `json:"home"`   // герой среди своих: подозрения нет, ошибка ничего не портит
+	Live   bool   `json:"live"`   // у рисунка есть живая версия, <image>.live.svg
+	Map    *Point `json:"map"`    // нет, пока станция не нарисована: в сцену попадают из карточки
+	Teaser string `json:"teaser"` // пара слов о сцене на карте
 	Intro  string `json:"intro"`
 	Ending string `json:"ending"`
 	// Believed - последняя фраза персонажа, если он поверил. Звучит перед развязкой.
@@ -93,10 +129,30 @@ type Line struct {
 	Words          []string          `json:"words"`
 	ExtraTiles     []string          `json:"extraTiles"` // лишние плитки, среди них ловушки
 	Next           string            `json:"next"`
+	Name           bool              `json:"name"` // человек называет своё настоящее имя: в Accept только начало фразы
 	// Reactions - что ответит персонаж на слово-ловушку. Ключ - слово из Traps.
 	Reactions map[string]Reaction `json:"reactions"`
 	// Sound - подсказка по произношению к основному ответу. Расставляет placeSounds, может не быть.
 	Sound *Sound `json:"-"`
+}
+
+// NameIn достаёт имя из ответа: "Мене звати Саргіс" или просто "Саргіс". Пусто - имени в ответе нет.
+func (l Line) NameIn(text string) string {
+	got := check.Split(text)
+	for _, start := range l.Accept {
+		n := len(check.Words(start))
+		if len(got) > n && slices.Equal(check.Words(strings.Join(got[:n], " ")), check.Words(start)) {
+			got = got[n:]
+			break
+		}
+		if slices.Equal(check.Words(text), check.Words(start)) {
+			return "" // начал фразу, а имя не сказал
+		}
+	}
+	if len(got) == 0 || len(got) > 2 { // имя или имя с фамилией
+		return ""
+	}
+	return strings.Join(got, " ")
 }
 
 type Reaction struct {
@@ -107,6 +163,18 @@ type Reaction struct {
 // Check проверяет ответ на реплику. Если ловушек в ответе несколько,
 // важнее та, на которую у персонажа есть реакция: в «одну неділю» это «неділю».
 func (l Line) Check(text string, foreign check.ForeignRules) check.Result {
+	if l.Name {
+		// Имя может быть любым, даже с буквами родного языка. Но «да» и «нет» - не имена.
+		name := l.NameIn(text)
+		if name == "" {
+			return check.Answer(text, nil, l.Traps, foreign)
+		}
+		r := check.Answer(name, nil, l.Traps, check.ForeignRules{Words: foreign.Words})
+		if r.Verdict == check.Wrong {
+			r.Verdict = check.Correct
+		}
+		return r
+	}
 	r := check.Answer(text, l.Accept, l.Traps, foreign)
 	if r.Verdict != check.Trap {
 		return r
@@ -367,6 +435,25 @@ func validate(c *Course) error {
 	if !imageName.MatchString(c.Hero.Portrait) {
 		bad("pack.json: portrait %q - нужно имя файла без пути и .svg", c.Hero.Portrait)
 	}
+	stations := slices.Clone(c.SceneIDs) // все станции по порядку истории
+	for _, s := range c.Soon {
+		if strings.TrimSpace(s.ID) == "" || strings.TrimSpace(s.Title) == "" || !s.Map.onMap() {
+			bad("pack.json: у станции %q в soon нужны id, title и место на карте %dx%d", s.ID, mapWidth, mapHeight)
+		}
+		stations = append(stations, s.ID)
+	}
+	if len(c.Chapters) > 0 {
+		var listed []string
+		for i, ch := range c.Chapters {
+			if strings.TrimSpace(ch.Title) == "" || !ch.Map.onMap() {
+				bad("pack.json: у главы %d нужны title и место на карте %dx%d", i+1, mapWidth, mapHeight)
+			}
+			listed = append(listed, ch.Scenes...)
+		}
+		if !slices.Equal(listed, stations) {
+			bad("pack.json: в главах станции %v, а в scenes и soon %v", listed, stations)
+		}
+	}
 	if c.Voice != "" && !imageName.MatchString(c.Voice) {
 		bad("pack.json: voice %q должно быть именем файла без пути и расширения", c.Voice)
 	}
@@ -404,10 +491,16 @@ func validate(c *Course) error {
 			bad("сцена %s указана дважды", s.ID)
 		}
 		seenScene[s.ID] = true
-		required("сцена "+s.ID, map[string]string{"title": s.Title, "intro": s.Intro, "ending": s.Ending, "skills": s.Skills, "practice": s.Practice})
+		required("сцена "+s.ID, map[string]string{"title": s.Title, "teaser": s.Teaser, "intro": s.Intro, "ending": s.Ending, "skills": s.Skills, "practice": s.Practice})
 		required("сцена "+s.ID+", believed", map[string]string{"npc": s.Believed.NPC, "npcTranslation": s.Believed.NPCTranslation})
+		if s.Map != nil && !s.Map.onMap() {
+			bad("сцена %s: map %d, %d - нужно место на карте %dx%d", s.ID, s.Map.X, s.Map.Y, mapWidth, mapHeight)
+		}
 		if !imageName.MatchString(s.Image) {
 			bad("сцена %s: image %q - нужно имя файла без пути и .svg", s.ID, s.Image)
+		}
+		if s.Home && len(s.Pressure) > 0 {
+			bad("сцена %s: среди своих неудобных вопросов не задают, pressure не нужен", s.ID)
 		}
 		lines := slices.Clone(s.Lines)
 		seenLevel := map[int]bool{}
@@ -456,7 +549,10 @@ func validate(c *Course) error {
 				}
 				required(where+", реакция на "+word, map[string]string{"npc": r.NPC, "npcTranslation": r.NPCTranslation})
 			}
-			if len(l.Accept) > 0 && len(check.Words(l.Accept[0])) > 0 {
+			if l.Name && len(l.ExtraTiles) > 0 {
+				bad("%s: своё имя из плиток не собрать, extraTiles не нужны", where)
+			}
+			if !l.Name && len(l.Accept) > 0 && len(check.Words(l.Accept[0])) > 0 {
 				if err := l.checkTiles(); err != nil {
 					bad("%s: %v", where, err)
 				}

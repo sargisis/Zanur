@@ -49,6 +49,7 @@ func New(courses []*story.Course, st *store.Store, now func() time.Time) http.Ha
 	mux.HandleFunc("POST /api/register", handle(s.register))
 	mux.HandleFunc("POST /api/login", handle(s.login))
 	mux.HandleFunc("POST /api/logout", handle(s.logout))
+	mux.HandleFunc("POST /api/account/delete", handle(s.deleteAccount))
 	mux.HandleFunc("GET /api/me", handle(s.me))
 	mux.HandleFunc("GET /api/courses", handle(s.listCourses))
 	const c = "/api/courses/{course}"
@@ -134,29 +135,75 @@ func (s *server) listCourses(w http.ResponseWriter, r *http.Request) (any, error
 }
 
 type homeScene struct {
-	ID       string `json:"id"`
-	Title    string `json:"title"`
-	Image    string `json:"image"`
-	Line     int    `json:"line"` // номер текущей реплики, с 1
-	Total    int    `json:"total"`
-	Started  bool   `json:"started"`
-	Finished bool   `json:"finished"`
+	ID       string       `json:"id"`
+	Title    string       `json:"title"`
+	Teaser   string       `json:"teaser"`
+	Map      *story.Point `json:"map,omitempty"`
+	Line     int          `json:"line"` // номер текущей реплики, с 1
+	Total    int          `json:"total"`
+	Open     bool         `json:"open"` // закрытая ждёт, пока пройдут прошлую
+	Started  bool         `json:"started"`
+	Finished bool         `json:"finished"`
+}
+
+// homeStop - подпись на карте. До главы ещё не дошли - названия нет: впереди пусть будет тайна.
+type homeStop struct {
+	Title  string      `json:"title"`
+	Teaser string      `json:"teaser,omitempty"` // только у первой будущей станции и когда всё до неё пройдено
+	Map    story.Point `json:"map"`
 }
 
 type homeView struct {
-	Scenes []homeScene `json:"scenes"`
-	Due    int         `json:"due"`
-	Words  int         `json:"words"` // сколько слов курса уже в повторении
+	Soon     []homeStop  `json:"soon"` // станции, которые ещё строятся
+	Chapters []homeStop  `json:"chapters"`
+	Scenes   []homeScene `json:"scenes"`
+	Due      int         `json:"due"`
+	Words    int         `json:"words"` // сколько слов курса уже в повторении
 }
 
 func (s *lesson) home(c *story.Course, _ *http.Request) (any, error) {
-	v := homeView{}
+	v := homeView{Soon: []homeStop{}, Chapters: []homeStop{}}
+	reached, passed := 0, true // до какой главы дошли и пройдено ли всё, что есть
 	for _, sc := range c.Scenes {
 		p, err := s.store.Progress(c.ID, sc.ID)
 		if err != nil {
 			return nil, err
 		}
-		v.Scenes = append(v.Scenes, homeScene{sc.ID, sc.Title, sc.Image, current(sc, p) + 1, len(sc.Lines), p.Line != "", p.Finished})
+		open, err := s.open(c, sc, p)
+		if err != nil {
+			return nil, err
+		}
+		v.Scenes = append(v.Scenes, homeScene{ID: sc.ID, Title: sc.Title, Teaser: sc.Teaser, Map: sc.Map,
+			Line: current(sc, p) + 1, Total: len(sc.Lines), Open: open, Started: p.Line != "", Finished: p.Finished})
+		if open {
+			reached = max(reached, c.Chapter(sc.ID))
+		}
+		passed = passed && p.Finished
+	}
+	if passed && len(c.Soon) > 0 {
+		reached = max(reached, c.Chapter(c.Soon[0].ID))
+	}
+	for i := range v.Scenes {
+		if sc := &v.Scenes[i]; c.Chapter(sc.ID) > reached {
+			sc.Title, sc.Teaser = "", ""
+		}
+	}
+	for i, st := range c.Soon {
+		stop := homeStop{Map: st.Map}
+		if c.Chapter(st.ID) <= reached {
+			stop.Title = st.Title
+		}
+		if i == 0 && passed {
+			stop.Teaser = st.Teaser
+		}
+		v.Soon = append(v.Soon, stop)
+	}
+	for i, ch := range c.Chapters {
+		stop := homeStop{Map: ch.Map}
+		if i <= reached {
+			stop.Title = ch.Title
+		}
+		v.Chapters = append(v.Chapters, stop)
 	}
 	words, err := s.due(c)
 	if err != nil {
@@ -207,6 +254,7 @@ type sceneView struct {
 	Intro     string    `json:"intro"`
 	Number    int       `json:"number"` // номер реплики, с 1
 	Total     int       `json:"total"`
+	Home      bool      `json:"home"` // шкалы подозрения нет
 	Finished  bool      `json:"finished"`
 	Suspicion int       `json:"suspicion"`
 	Line      *lineView `json:"line,omitempty"`
@@ -215,6 +263,7 @@ type sceneView struct {
 	Skills   string          `json:"skills,omitempty"`
 	Believed *story.Reaction `json:"believed,omitempty"` // нет - герою не поверили
 	Practice string          `json:"practice,omitempty"`
+	Name     string          `json:"name,omitempty"` // настоящее имя, если в сцене его назвали
 	Next     *nextScene      `json:"next,omitempty"` // у последней сцены нет
 }
 
@@ -228,12 +277,22 @@ func (s *lesson) scene(c *story.Course, r *http.Request) (any, error) {
 	if err != nil {
 		return nil, err
 	}
-	v := sceneView{ID: sc.ID, Title: sc.Title, Image: sc.Image, Live: sc.Live, Intro: sc.Intro,
+	v := sceneView{ID: sc.ID, Title: sc.Title, Image: sc.Image, Live: sc.Live, Home: sc.Home, Intro: sc.Intro,
 		Number: current(sc, p) + 1, Total: len(sc.Lines), Finished: p.Finished, Suspicion: p.Level}
 	if p.Finished {
 		v.Ending, v.Skills, v.Practice = sc.Ending, sc.Skills, sc.Practice
 		if p.Believed() {
 			v.Believed = &sc.Believed
+		}
+		for _, l := range sc.Lines {
+			if !l.Name {
+				continue
+			}
+			text, err := s.store.LastCorrect(c.ID, l.ID)
+			if err != nil {
+				return nil, err
+			}
+			v.Name = l.NameIn(text)
 		}
 		if i := slices.Index(c.Scenes, sc) + 1; i < len(c.Scenes) {
 			v.Next = &nextScene{c.Scenes[i].ID, c.Scenes[i].Title}
@@ -251,10 +310,34 @@ func (s *lesson) progress(c *story.Course, r *http.Request) (*story.Scene, store
 		return nil, store.Progress{}, httpError{http.StatusNotFound, "Такой сцены нет."}
 	}
 	p, err := s.store.Progress(c.ID, sc.ID)
+	if err != nil {
+		return nil, p, err
+	}
+	if open, err := s.open(c, sc, p); err != nil {
+		return nil, p, err
+	} else if !open {
+		return nil, p, httpError{http.StatusForbidden, "Эта станция ещё закрыта. Сначала пройди прошлую."}
+	}
 	if sc.Question(p.Asking) == nil {
 		p.Asking = 0 // вопрос убрали из контента, пока его задавали
 	}
-	return sc, p, err
+	return sc, p, nil
+}
+
+// open - можно ли войти в сцену: история идёт по порядку, новая открывается после прошлой.
+// Начатую не закрываем, и «Пройти ещё раз» на прошлой сцене следующую тоже не закрывает.
+func (s *lesson) open(c *story.Course, sc *story.Scene, p store.Progress) (bool, error) {
+	i := slices.Index(c.Scenes, sc)
+	if i == 0 || p.Line != "" || p.Finished {
+		return true, nil
+	}
+	last := c.Scenes[i-1]
+	before, err := s.store.Progress(c.ID, last.ID)
+	if err != nil || before.Finished {
+		return before.Finished, err
+	}
+	passed, err := s.store.Passed(c.ID)
+	return passed[last.Lines[len(last.Lines)-1].ID], err
 }
 
 // currentLine - на что сейчас отвечают: на реплику сцены или на лишний вопрос.
@@ -276,7 +359,10 @@ func (s *lesson) newLineView(c *story.Course, l story.Line) (*lineView, error) {
 			words = append(words, newWord{c.Words[key].Text, c.Words[key].Translation})
 		}
 	}
-	tiles := append(l.AnswerTiles(), l.ExtraTiles...)
+	tiles := []string{}
+	if !l.Name {
+		tiles = append(l.AnswerTiles(), l.ExtraTiles...)
+	}
 	rand.Shuffle(len(tiles), func(i, j int) { tiles[i], tiles[j] = tiles[j], tiles[i] })
 	return &lineView{l.ID, l.Speaker, l.NPC, l.NPCTranslation, l.Task, tiles, words}, nil
 }
@@ -298,8 +384,11 @@ type soundView struct {
 }
 
 // accepted - что показать после верного ответа на реплику.
-func (v *answerView) accepted(l story.Line) {
+func (v *answerView) accepted(l story.Line, text string) {
 	v.Answer = l.Accept[0]
+	if l.Name {
+		v.Answer = strings.TrimSpace(text) // имя знает только сам человек
+	}
 	if l.Sound != nil {
 		v.Sound = &soundView{l.Sound.Letter, l.Sound.Hint}
 	}
@@ -356,13 +445,16 @@ func (s *lesson) sceneAnswer(c *story.Course, r *http.Request) (any, error) {
 		return nil, err
 	}
 	next := p.After(v.Verdict, sc.QuestionLevels())
+	if sc.Home {
+		next.Level = 0
+	}
 	v.Suspicion = next.Level
 	v.Pressure = next.Asking != 0 && p.Asking == 0
 	if reaction, ok := l.Reactions[v.Word]; ok {
 		v.Reaction = &reaction
 	}
 	if v.Verdict == check.Correct {
-		v.accepted(l)
+		v.accepted(l, req.Text)
 		return v, s.advance(c, sc, p, next, !p.Failed)
 	}
 	p.Line, p.State = sc.Lines[current(sc, p)].ID, next
@@ -414,6 +506,7 @@ func (s *lesson) sceneRestart(c *story.Course, r *http.Request) (any, error) {
 // reviewView - что повторить сейчас: слово или реплику. Сначала идут слова, из них собираются фразы.
 type reviewView struct {
 	Left int           `json:"left"`
+	Next int64         `json:"next,omitempty"` // когда вернётся ближайшая карточка, если сейчас повторять нечего; секунды Unix
 	Card *cardView     `json:"card,omitempty"`
 	Line *lineCardView `json:"line,omitempty"`
 }
@@ -466,6 +559,14 @@ func (s *lesson) review(c *story.Course, _ *http.Request) (any, error) {
 		v.Card = newCardView(c, cards[0])
 	case len(lines) > 0:
 		v.Line = newLineCardView(c, lines[0])
+	default:
+		next, err := s.store.NextDue(c.ID, s.now())
+		if err != nil {
+			return nil, err
+		}
+		if !next.IsZero() {
+			v.Next = next.Unix()
+		}
 	}
 	return v, nil
 }
@@ -517,7 +618,7 @@ func (s *lesson) lineAnswer(c *story.Course, r *http.Request) (any, error) {
 	}
 	v := answerView{Result: l.Check(req.Text, c.Foreign)}
 	if v.Verdict == check.Correct {
-		v.accepted(*l)
+		v.accepted(*l, req.Text)
 	}
 	if err := s.log(c, "line_"+card.Stage.Name(), l.ID, req.Text, string(v.Verdict)); err != nil {
 		return nil, err

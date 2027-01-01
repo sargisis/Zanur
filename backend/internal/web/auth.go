@@ -10,6 +10,7 @@ import (
 	"net"
 	"net/http"
 	"net/mail"
+	"net/netip"
 	"strings"
 	"sync"
 	"time"
@@ -44,6 +45,7 @@ var hashWait = 5 * time.Second
 var (
 	errSignedOut = httpError{http.StatusUnauthorized, "Сначала войди."}
 	errLogin     = httpError{http.StatusUnauthorized, "Почта или пароль не подходят."}
+	errPassword  = httpError{http.StatusForbidden, "Пароль не подходит."}
 	errTooMany   = httpError{http.StatusTooManyRequests, "Слишком много попыток. Попробуй через 15 минут."}
 	errTooFast   = httpError{http.StatusTooManyRequests, "Слишком много ответов подряд. Вернись через 15 минут."}
 	errBusy      = httpError{http.StatusServiceUnavailable, "Сейчас входит много людей. Попробуй через минуту."}
@@ -134,6 +136,36 @@ func (s *server) login(w http.ResponseWriter, r *http.Request) (any, error) {
 	return userView{u.Email}, s.startSession(w, r, u)
 }
 
+// deleteAccount просит пароль ещё раз: за открытым компьютером может сидеть кто-то другой.
+func (s *server) deleteAccount(w http.ResponseWriter, r *http.Request) (any, error) {
+	u, err := s.user(w, r)
+	if err != nil {
+		return nil, err
+	}
+	c, err := readCredentials(r) // почту не смотрим: удалить можно только себя
+	if err != nil {
+		return nil, err
+	}
+	// Счёт общий со входом, иначе здесь можно было бы подбирать пароль дальше.
+	if !s.limit.allow("email "+u.Email, perEmail, s.now()) {
+		return nil, errTooMany
+	}
+	if err := s.hash(r.Context(), func() error {
+		if bcrypt.CompareHashAndPassword([]byte(u.Password), []byte(c.Password)) != nil {
+			return errPassword
+		}
+		return nil
+	}); err != nil {
+		return nil, err
+	}
+	if err := s.store.DeleteUser(u.ID); err != nil {
+		return nil, err
+	}
+	s.limit.forget("email " + u.Email)
+	setCookie(w, r, "", -1)
+	return struct{}{}, nil
+}
+
 // hash пускает к паролям не больше maxHashing запросов сразу, остальные ждут очереди.
 // Иначе толпа на входе заняла бы весь процессор, и занятия встали бы у всех.
 func (s *server) hash(ctx context.Context, work func() error) error {
@@ -210,12 +242,14 @@ func setCookie(w http.ResponseWriter, r *http.Request, value string, maxAge int)
 		HttpOnly: true, Secure: !isLocal(r.Host), SameSite: http.SameSiteLaxMode})
 }
 
-// isLocal: на своём компьютере HTTPS нет, во всех остальных местах cookie идёт только по нему.
+// isLocal: на своём компьютере и в домашней сети (телефон ходит на 192.168.x.x) HTTPS нет,
+// во всех остальных местах cookie идёт только по нему.
 func isLocal(host string) bool {
 	if h, _, err := net.SplitHostPort(host); err == nil {
 		host = h
 	}
-	return host == "localhost" || host == "127.0.0.1"
+	ip, err := netip.ParseAddr(host)
+	return host == "localhost" || err == nil && (ip.IsLoopback() || ip.IsPrivate())
 }
 
 // address - откуда пришёл запрос. За прокси здесь будет адрес прокси, это надо учесть при публикации.
