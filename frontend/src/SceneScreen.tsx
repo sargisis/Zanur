@@ -2,13 +2,21 @@ import { useState } from 'react'
 import { getScene, picture, restartScene, type Checked, type Course } from './api'
 import AnswerForm from './AnswerForm'
 import Header from './Header'
+import LiveScene from './LiveScene'
+import Passport from './Passport'
 import Problem from './Problem'
 import Suspicion from './Suspicion'
 import { useLoad } from './useLoad'
 
-type Props = { course: Course; id: string; onHome: () => void }
+type Props = { course: Course; id: string; onScene: (id: string) => void; onHome: () => void }
 
-export default function SceneScreen({ course, id, onHome }: Props) {
+// Enter сразу ведёт дальше, но экран остаётся наверху: там лицо и паспорт, а кнопка на телефоне ниже.
+function focusButton(button: HTMLButtonElement | null) {
+  button?.focus({ preventScroll: true })
+  if (button) scrollTo(0, 0)
+}
+
+export default function SceneScreen({ course, id, onScene, onHome }: Props) {
   const { data: scene, error, reload } = useLoad(() => getScene(course.id, id), course.id + id)
   const [checked, setChecked] = useState<Checked>() // последний ответ на текущую реплику
 
@@ -26,12 +34,19 @@ export default function SceneScreen({ course, id, onHome }: Props) {
   }
 
   const line = scene.line
+  // Поверили - персонаж улыбается: это лицо первого деления.
+  const level = scene.believed ? 1 : (checked?.suspicion ?? scene.suspicion)
+  const nextScene = scene.next
   // После ловушки персонаж говорит своё, а не повторяет вопрос.
   const says = checked?.reaction ?? line
   return (
-    <main className="split">
+    <main className={scene.finished ? 'split finished' : 'split'}>
       <Header onBack={onHome} done={scene.finished ? scene.total : scene.number - 1} total={scene.total} />
-      <img className="picture" src={picture(course.id, scene.image)} alt="" />
+      {scene.live ? (
+        <LiveScene course={course.id} image={scene.image} level={level} />
+      ) : (
+        <img className="picture" src={picture(course.id, scene.image)} alt="" />
+      )}
 
       {line && says ? (
         <div className="content">
@@ -41,7 +56,7 @@ export default function SceneScreen({ course, id, onHome }: Props) {
           <section className="npc-line" key={line.id}>
             <div className="row small">
               <span className="muted">{line.speaker}</span>
-              <Suspicion level={checked?.suspicion ?? scene.suspicion} />
+              <Suspicion level={level} />
             </div>
             <p className="npc" lang={course.target} aria-live="polite">{says.npc}</p>
             <details key={says.npc}>
@@ -75,10 +90,35 @@ export default function SceneScreen({ course, id, onHome }: Props) {
       ) : (
         <div className="content">
           <h1>{scene.title}</h1>
+          <Passport course={course} scene={scene.title} believed={!!scene.believed} />
+          {scene.believed && (
+            <section className="npc-line">
+              <p className="npc" lang={course.target}>{scene.believed.npc}</p>
+              <details>
+                <summary>Перевод</summary>
+                {scene.believed.npcTranslation}
+              </details>
+            </section>
+          )}
           <p>{scene.ending}</p>
+          <section className="result good">
+            <strong>Теперь ты можешь</strong>
+            <p>{scene.skills}</p>
+          </section>
+          <section className="result plain">
+            <strong>{nextScene ? 'До следующей сцены' : 'Попробуй в жизни'}</strong>
+            <p>{scene.practice}</p>
+          </section>
           <div className="actions">
-            <button autoFocus onClick={onHome}>На главную</button>
-            <button className="link" onClick={restart}>Пройти ещё раз</button>
+            {nextScene ? (
+              <button ref={focusButton} onClick={() => onScene(nextScene.id)}>Следующая сцена: {nextScene.title}</button>
+            ) : (
+              <button ref={focusButton} onClick={onHome}>На главную</button>
+            )}
+            <div className="links">
+              {nextScene && <button className="link" onClick={onHome}>На главную</button>}
+              <button className="link" onClick={restart}>Пройти ещё раз</button>
+            </div>
           </div>
         </div>
       )}

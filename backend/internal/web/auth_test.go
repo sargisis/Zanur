@@ -208,3 +208,20 @@ func TestPasswordQueue(t *testing.T) {
 		t.Errorf("место есть: %v, проверили: %v, занято: %d", err, done, len(s.hashing))
 	}
 }
+
+// Выход с выдуманной cookie доходит до базы, поэтому и у него есть предел. Входу он не мешает.
+func TestLogoutFlood(t *testing.T) {
+	c := newClient(t)
+	real := c.cookie
+	for range perAddress {
+		c.cookie = &http.Cookie{Name: cookieName, Value: "made-up"}
+		c.want(200, "POST", "/api/logout", "")
+	}
+	c.cookie = real
+	c.want(429, "POST", "/api/logout", "")
+	c.want(200, "GET", "/api/me", "") // сессия жива, раз выйти не дали
+	c.want(200, "POST", "/api/login", account("test@example.com", "длинный пароль"))
+	c.now = c.now.Add(limitWindow)
+	c.want(200, "POST", "/api/logout", "")
+	c.want(401, "GET", "/api/me", "")
+}

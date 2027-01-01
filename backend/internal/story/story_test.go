@@ -20,11 +20,11 @@ func TestRealContent(t *testing.T) {
 	}
 }
 
-const pack = `{"id":"xx-yy","target":"xx","native":"yy","name":"N","about":"A",
+const pack = `{"id":"xx-yy","target":"xx","native":"yy","name":"N","about":"A","hero":{"name":"HN","job":"HJ","city":"HC","portrait":"face"},
 "foreign":{"letters":"q","lettersHint":"h","words":{}},
 "words":{"w":{"text":"foo","translation":"bar"}},"sounds":[{"letter":"f","hint":"SH","words":["foo"]}],"scenes":["s0"]}`
 
-const scene = `{"id":"s0","title":"T","image":"pic","intro":"I","ending":"E","lines":[
+const scene = `{"id":"s0","title":"T","image":"pic","intro":"I","ending":"E","believed":{"npc":"BN","npcTranslation":"BT"},"skills":"SK","practice":"PR","lines":[
 {"id":"a","speaker":"S","npc":"N","npcTranslation":"NT","task":"T","situation":"SF","accept":["foo"],"traps":{"boo":"h","moo":"m"},"reactions":{"boo":{"npc":"R","npcTranslation":"RT"}},"words":["w"],"extraTiles":["boo"],"next":"b"},
 {"id":"b","speaker":"S","npc":"N","npcTranslation":"NT","task":"T","situation":"SB","accept":["bar"],"traps":{},"words":[],"extraTiles":["zoo"],"next":""}],
 "pressure":[{"level":2,"id":"p","speaker":"S","npc":"PN","npcTranslation":"NT","task":"T","accept":["baz"],"traps":{},"words":[],"extraTiles":["zoo"],"next":""},
@@ -70,6 +70,12 @@ func TestValidate(t *testing.T) {
 		{"слова со звуком нет в ответах", `"words":["foo"]}],"scenes"`, `"words":["fab"]}],"scenes"`, "нет свободной реплики"},
 		{"двум звукам не хватило реплик", `"sounds":[`, `"sounds":[{"letter":"o","hint":"H","words":["foo"]},`, "звук \"f\": нет свободной"},
 		{"нет концовки", `"ending":"E"`, `"ending":""`, "пустое поле ending"},
+		{"нет итога", `"skills":"SK"`, `"skills":""`, "пустое поле skills"},
+		{"нет имени героя", `"HN"`, `""`, "hero: пустое поле name"},
+		{"портрет с путём", `"face"`, `"../face.svg"`, "portrait"},
+		{"нет фразы, когда поверили", `"BN"`, `""`, "believed: пустое поле npc"},
+		{"фраза без перевода", `"BT"`, `""`, "believed: пустое поле npcTranslation"},
+		{"нет задания", `"practice":"PR"`, `"practice":""`, "пустое поле practice"},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {

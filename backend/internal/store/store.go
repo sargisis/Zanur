@@ -73,7 +73,6 @@ var migrations = []string{
 		user_id INTEGER NOT NULL,
 		expires INTEGER NOT NULL
 	);
-	CREATE INDEX sessions_expires ON sessions (expires);
 	ALTER TABLE progress RENAME TO old_progress;
 	CREATE TABLE progress (
 		user_id   INTEGER NOT NULL,
@@ -117,6 +116,9 @@ var migrations = []string{
 	INSERT INTO line_cards SELECT 1, course, line, stage, due, failed, fsrs FROM old_line_cards ORDER BY rowid;
 	DROP TABLE old_line_cards;
 	ALTER TABLE answers ADD COLUMN user_id INTEGER NOT NULL DEFAULT 1;`,
+	// Просроченные сессии убираются при каждом входе. Без индекса для этого читалась бы вся таблица.
+	// IF NOT EXISTS: в базах, созданных коммитом 1575634, он уже есть.
+	`CREATE INDEX IF NOT EXISTS sessions_expires ON sessions (expires);`,
 }
 
 type Store struct{ db *sql.DB }

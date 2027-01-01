@@ -92,6 +92,9 @@ func TestSecondCourse(t *testing.T) {
 		t.Fatalf("курсов %d", len(list))
 	} else {
 		for _, v := range list {
+			if v.Hero.Name == "" || v.Hero.Portrait == "" {
+				t.Errorf("курс %s: герой %+v", v.ID, v.Hero)
+			}
 			if (v.Voice != "") != (v.ID == "uk-ru") {
 				t.Errorf("курс %s: голос %q", v.ID, v.Voice)
 			}
@@ -111,6 +114,10 @@ func TestSecondCourse(t *testing.T) {
 	}
 	if v := call[sceneView](c, "GET", "/en-ru/scenes/s0", ""); !v.Finished || v.Ending == "" || v.Line != nil {
 		t.Errorf("сцена не закончилась: %+v", v)
+	}
+
+	if v := call[sceneView](c, "GET", "/en-ru/scenes/s0", ""); v.Skills == "" || v.Practice == "" || v.Next != nil {
+		t.Errorf("итог единственной сцены: %+v", v)
 	}
 
 	// В украинском курсе тоже есть s0 и s0_01, но он не сдвинулся.
@@ -143,7 +150,7 @@ func TestWalkRealScenes(t *testing.T) {
 		t.Fatal(err)
 	}
 	for _, course := range courses {
-		for _, sc := range course.Scenes {
+		for n, sc := range course.Scenes {
 			base := "/" + course.ID + "/scenes/" + sc.ID
 			for i, l := range sc.Lines {
 				v := call[sceneView](c, "GET", base, "")
@@ -152,8 +159,12 @@ func TestWalkRealScenes(t *testing.T) {
 				}
 				call[answerView](c, "POST", base+"/answer", answer(l.ID, l.Accept[0]))
 			}
-			if v := call[sceneView](c, "GET", base, ""); !v.Finished {
-				t.Errorf("%s не закончилась", base)
+			v := call[sceneView](c, "GET", base, "")
+			if !v.Finished || v.Skills != sc.Skills || v.Practice != sc.Practice || v.Live != sc.Live || v.Believed == nil || *v.Believed != sc.Believed {
+				t.Errorf("%s: нет итога: %+v", base, v)
+			}
+			if last := n == len(course.Scenes)-1; last != (v.Next == nil) || !last && v.Next.ID != course.Scenes[n+1].ID {
+				t.Errorf("%s: следующая сцена %+v", base, v.Next)
 			}
 		}
 		if h := call[homeView](c, "GET", "/"+course.ID+"/home", ""); h.Due != len(course.Words) || h.Words != len(course.Words) {
@@ -199,7 +210,7 @@ func TestTilesAreShuffled(t *testing.T) {
 func TestAnswersDoNotLeak(t *testing.T) {
 	c := newClient(t)
 	_, body := c.raw("GET", "/en-ru/scenes/s0", "")
-	for _, secret := range []string{"Some bread", "accept", "traps", "extraTiles", "это имя"} {
+	for _, secret := range []string{"Some bread", "accept", "traps", "extraTiles", "это имя", "skills", "practice", "believed", "I trust you"} {
 		if strings.Contains(body, secret) {
 			t.Errorf("в сцене видно %q: %s", secret, body)
 		}
@@ -259,6 +270,10 @@ func TestReviewMistakeComesBackSooner(t *testing.T) {
 		c := newClient(t)
 		c.raw("POST", "/en-ru/scenes/s0/reveal", answer("s0_01", ""))
 		call[answerView](c, "POST", "/en-ru/review/answer", answer("bread", first))
+		// Ушёл на главную и вернулся: карточка помнит ошибку, а опечатка ошибкой не считается.
+		if r := call[reviewView](c, "GET", "/en-ru/review", ""); r.Card == nil || r.Card.Failed != (first == "water") {
+			t.Errorf("после %q: %+v", first, r.Card)
+		}
 		call[answerView](c, "POST", "/en-ru/review/answer", answer("bread", "bread"))
 		c.now = c.now.AddDate(0, 0, 1)
 		return call[reviewView](c, "GET", "/en-ru/review", "").Card != nil
@@ -338,8 +353,8 @@ func TestSuspicionInScene(t *testing.T) {
 	if v := say("s0_01", "bread"); v.Suspicion != 4 {
 		t.Errorf("верно не с первой попытки: %+v", v)
 	}
-	if s := scene(); !s.Finished {
-		t.Errorf("история оборвалась: %+v", s)
+	if s := scene(); !s.Finished || s.Ending == "" || s.Believed != nil {
+		t.Errorf("с полной шкалой история закончилась не так: %+v", s)
 	}
 
 	call[struct{}](c, "POST", base+"/restart", "")
@@ -466,11 +481,17 @@ func TestLineStages(t *testing.T) {
 	if v := say("water"); v.Verdict != "wrong" || v.Answer != "" {
 		t.Errorf("неузнанный ответ: %+v", v)
 	}
+	if l := call[reviewView](c, "GET", "/en-ru/review", "").Line; l == nil || l.Failed {
+		t.Errorf("неузнанный ответ без подсказки - не ошибка: %+v", l)
+	}
 	if v := call[map[string]string](c, "POST", "/en-ru/review/lines/reveal", answer("s0_01", "")); v["answer"] != "Some bread" {
 		t.Errorf("показать ответ: %v", v)
 	}
 	wait("free", "", "") // без последствий
 	say("brad")
+	if l := call[reviewView](c, "GET", "/en-ru/review", "").Line; l == nil || !l.Failed {
+		t.Errorf("карточка забыла ошибку: %+v", l)
+	}
 	say("bread")
 	wait("situation", "", situation) // ловушка опустила на ступень
 }

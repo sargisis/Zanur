@@ -112,13 +112,14 @@ func writeJSON(w http.ResponseWriter, code int, v any) {
 }
 
 type courseView struct {
-	ID     string   `json:"id"`
-	Target string   `json:"target"`
-	Native string   `json:"native"`
-	Name   string   `json:"name"`
-	About  string   `json:"about"`
-	Keys   []string `json:"keys"`
-	Voice  string   `json:"voice"` // модель распознавания речи, пусто - голоса у курса нет
+	ID     string     `json:"id"`
+	Target string     `json:"target"`
+	Native string     `json:"native"`
+	Name   string     `json:"name"`
+	About  string     `json:"about"`
+	Keys   []string   `json:"keys"`
+	Voice  string     `json:"voice"` // модель распознавания речи, пусто - голоса у курса нет
+	Hero   story.Hero `json:"hero"`
 }
 
 func (s *server) listCourses(w http.ResponseWriter, r *http.Request) (any, error) {
@@ -127,7 +128,7 @@ func (s *server) listCourses(w http.ResponseWriter, r *http.Request) (any, error
 	}
 	views := []courseView{}
 	for _, c := range s.courses {
-		views = append(views, courseView{c.ID, c.Target, c.Native, c.Name, c.About, append([]string{}, c.Keys...), c.Voice})
+		views = append(views, courseView{c.ID, c.Target, c.Native, c.Name, c.About, append([]string{}, c.Keys...), c.Voice, c.Hero})
 	}
 	return views, nil
 }
@@ -202,6 +203,7 @@ type sceneView struct {
 	ID        string    `json:"id"`
 	Title     string    `json:"title"`
 	Image     string    `json:"image"`
+	Live      bool      `json:"live"` // рисунок движется и меняется от подозрения
 	Intro     string    `json:"intro"`
 	Number    int       `json:"number"` // номер реплики, с 1
 	Total     int       `json:"total"`
@@ -209,6 +211,16 @@ type sceneView struct {
 	Suspicion int       `json:"suspicion"`
 	Line      *lineView `json:"line,omitempty"`
 	Ending    string    `json:"ending,omitempty"`
+	// Итог, только после конца сцены: в нём бывают фразы из ответов.
+	Skills   string          `json:"skills,omitempty"`
+	Believed *story.Reaction `json:"believed,omitempty"` // нет - герою не поверили
+	Practice string          `json:"practice,omitempty"`
+	Next     *nextScene      `json:"next,omitempty"` // у последней сцены нет
+}
+
+type nextScene struct {
+	ID    string `json:"id"`
+	Title string `json:"title"`
 }
 
 func (s *lesson) scene(c *story.Course, r *http.Request) (any, error) {
@@ -216,10 +228,16 @@ func (s *lesson) scene(c *story.Course, r *http.Request) (any, error) {
 	if err != nil {
 		return nil, err
 	}
-	v := sceneView{ID: sc.ID, Title: sc.Title, Image: sc.Image, Intro: sc.Intro,
+	v := sceneView{ID: sc.ID, Title: sc.Title, Image: sc.Image, Live: sc.Live, Intro: sc.Intro,
 		Number: current(sc, p) + 1, Total: len(sc.Lines), Finished: p.Finished, Suspicion: p.Level}
 	if p.Finished {
-		v.Ending = sc.Ending
+		v.Ending, v.Skills, v.Practice = sc.Ending, sc.Skills, sc.Practice
+		if p.Believed() {
+			v.Believed = &sc.Believed
+		}
+		if i := slices.Index(c.Scenes, sc) + 1; i < len(c.Scenes) {
+			v.Next = &nextScene{c.Scenes[i].ID, c.Scenes[i].Title}
+		}
 	} else {
 		v.Line, err = s.newLineView(c, currentLine(sc, p))
 	}
@@ -411,6 +429,7 @@ type lineCardView struct {
 	NPCTranslation string `json:"npcTranslation"`
 	Task           string `json:"task,omitempty"`      // только на первой ступени
 	Situation      string `json:"situation,omitempty"` // только на второй
+	Failed         bool   `json:"failed"`              // на карточке уже ошиблись, но ещё не закончили её
 }
 
 type cardView struct {
@@ -420,6 +439,7 @@ type cardView struct {
 	Image       string `json:"image"`
 	Speaker     string `json:"speaker"`
 	NPC         string `json:"npc,omitempty"`
+	Failed      bool   `json:"failed"` // как в lineCardView
 }
 
 // due - карточки, которые пора повторить. Слова, убранные из курса, пропускаем.
@@ -443,7 +463,7 @@ func (s *lesson) review(c *story.Course, _ *http.Request) (any, error) {
 	v := reviewView{Left: len(cards) + len(lines)}
 	switch {
 	case len(cards) > 0:
-		v.Card = newCardView(c, cards[0].Word)
+		v.Card = newCardView(c, cards[0])
 	case len(lines) > 0:
 		v.Line = newLineCardView(c, lines[0])
 	}
@@ -453,7 +473,7 @@ func (s *lesson) review(c *story.Course, _ *http.Request) (any, error) {
 func newLineCardView(c *story.Course, card store.LineCard) *lineCardView {
 	sc, l := c.Line(card.ID)
 	v := &lineCardView{ID: l.ID, Stage: card.Stage.Name(), Scene: sc.Title, Image: sc.Image,
-		Speaker: l.Speaker, NPC: l.NPC, NPCTranslation: l.NPCTranslation}
+		Speaker: l.Speaker, NPC: l.NPC, NPCTranslation: l.NPCTranslation, Failed: card.Failed}
 	switch card.Stage {
 	case review.Translation:
 		v.Task = l.Task
@@ -523,9 +543,10 @@ func (s *lesson) lineReveal(c *story.Course, r *http.Request) (any, error) {
 }
 
 // newCardView напоминает, где слово встретилось. Реплику с самим ответом внутри не показываем.
-func newCardView(c *story.Course, key string) *cardView {
+func newCardView(c *story.Course, card store.Card) *cardView {
+	key := card.Word
 	w := c.Words[key]
-	v := &cardView{Word: key, Translation: w.Translation}
+	v := &cardView{Word: key, Translation: w.Translation, Failed: card.Failed}
 	for _, sc := range c.Scenes {
 		for _, l := range sc.Lines {
 			if !slices.Contains(l.Words, key) {

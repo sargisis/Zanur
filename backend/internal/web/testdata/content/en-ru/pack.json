@@ -2,6 +2,7 @@
   "id": "en-ru", "target": "en", "native": "ru",
   "name": "Тестовый английский", "about": "Курс из одной реплики для тестов.",
   "foreign": { "letters": "абвгдежзийклмнопрстуфхцчшщъыьэюяё", "lettersHint": "Это кириллица.", "words": {} },
+  "hero": { "name": "Mark", "job": "Пекарь", "city": "Лондон", "portrait": "passport" },
   "words": { "bread": { "text": "bread", "translation": "хлеб" } },
   "scenes": ["s0"]
 }

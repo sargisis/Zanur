@@ -1,8 +1,9 @@
 import { useState } from 'react'
 import { getReview, picture, type Course, type LineCard } from './api'
-import AnswerForm from './AnswerForm'
+import AnswerForm, { type Outcome } from './AnswerForm'
 import Header from './Header'
 import Problem from './Problem'
+import ReviewSummary, { type Reviewed } from './ReviewSummary'
 import { useLoad } from './useLoad'
 
 type Props = { course: Course; onHome: () => void }
@@ -10,12 +11,19 @@ type Props = { course: Course; onHome: () => void }
 export default function ReviewScreen({ course, onHome }: Props) {
   const { data: review, error, reload } = useLoad(() => getReview(course.id), course.id)
   const [total, setTotal] = useState(0) // сколько карточек было в начале, для полоски прогресса
+  const [done, setDone] = useState<Reviewed[]>([]) // что повторили, для итога
 
   if (error) return <Problem text={error} onRetry={reload} />
   if (!review) return null
   if (review.left > total) setTotal(review.left)
 
   const { card, line } = review
+
+  function next(item: string, outcome: Outcome, translation?: string) {
+    setDone([...done, { ...outcome, item, translation }])
+    return reload()
+  }
+
   const header = <Header onBack={onHome} done={total - review.left} total={total} />
 
   if (card) {
@@ -33,7 +41,14 @@ export default function ReviewScreen({ course, onHome }: Props) {
             {card.npc && <strong lang={course.target}>{card.npc}</strong>}
           </div>
         </section>
-        <AnswerForm key={'answer' + card.word} course={course} base="/review" item={card.word} onNext={reload} />
+        <AnswerForm
+          key={'answer' + card.word}
+          course={course}
+          base="/review"
+          item={card.word}
+          failed={card.failed}
+          onNext={(outcome) => next(card.word, outcome, card.translation)}
+        />
       </main>
     )
   }
@@ -59,8 +74,9 @@ export default function ReviewScreen({ course, onHome }: Props) {
           course={course}
           base="/review/lines"
           item={line.id}
+          failed={line.failed}
           free={line.stage === 'free'}
-          onNext={reload}
+          onNext={(outcome) => next(line.id, outcome)}
         />
       </main>
     )
@@ -70,7 +86,7 @@ export default function ReviewScreen({ course, onHome }: Props) {
     <main className="with-bar">
       <Header onBack={onHome} />
       <h1>На сегодня всё</h1>
-      <p>Слова и фразы вернутся, когда ты начнёшь их забывать.</p>
+      <ReviewSummary course={course} items={done} />
       <div className="actions">
         <button autoFocus onClick={onHome}>На главную</button>
       </div>

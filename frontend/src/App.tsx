@@ -53,8 +53,12 @@ function Lessons({ user, onLogout }: { user: User; onLogout: () => Promise<void>
 
   const course = courses[0] // выбор курса появится вместе со вторым курсом
   const goHome = () => setScreen({ name: 'home' })
+  const goScene = (id: string) => setScreen({ name: 'scene', id })
 
-  if (screen.name === 'scene') return <SceneScreen course={course} id={screen.id} onHome={goHome} />
+  if (screen.name === 'scene') {
+    // key: следующая сцена открывается заново, без остатков прошлой.
+    return <SceneScreen key={screen.id} course={course} id={screen.id} onScene={goScene} onHome={goHome} />
+  }
   if (screen.name === 'review') return <ReviewScreen course={course} onHome={goHome} />
   if (screen.name === 'settings') {
     return <Settings course={course} user={user} onHome={goHome} onLogout={onLogout} />
@@ -62,7 +66,7 @@ function Lessons({ user, onLogout }: { user: User; onLogout: () => Promise<void>
   return (
     <Home
       course={course}
-      onScene={(id) => setScreen({ name: 'scene', id })}
+      onScene={goScene}
       onReview={() => setScreen({ name: 'review' })}
       onSettings={() => setScreen({ name: 'settings' })}
     />

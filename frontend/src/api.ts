@@ -8,7 +8,11 @@ export type Course = {
   about: string
   keys: string[]
   voice: string // модель распознавания из public/voice, пусто - голоса нет
+  hero: Hero
 }
+
+// Чужие документы героя: их показывает итог сцены.
+export type Hero = { name: string; job: string; city: string; portrait: string }
 
 export type HomeScene = {
   id: string
@@ -35,16 +39,22 @@ export type Scene = {
   id: string
   title: string
   image: string
+  live: boolean // есть живая версия рисунка
   intro: string
   number: number
   total: number
   finished: boolean
   suspicion: number
   line?: Line
+  // Дальше только у пройденной сцены.
   ending?: string
+  believed?: { npc: string; npcTranslation: string } // последняя фраза персонажа; нет - герою не поверили
+  skills?: string // продолжение фразы «Теперь ты можешь...»
+  practice?: string // задание вне приложения
+  next?: { id: string; title: string } // у последней сцены нет
 }
 
-export type Card = { word: string; translation: string; scene: string; image: string; speaker: string; npc?: string }
+export type Card = { word: string; translation: string; scene: string; image: string; speaker: string; npc?: string; failed: boolean }
 export type LineCard = {
   id: string
   stage: 'translation' | 'situation' | 'free'
@@ -55,6 +65,7 @@ export type LineCard = {
   npcTranslation: string
   task?: string // только на ступени translation
   situation?: string // только на ступени situation
+  failed: boolean // на этой карточке уже ошибались, а потом ушли с экрана
 }
 // Повторяем либо слово (card), либо реплику (line). Если нет ни того ни другого, на сегодня всё.
 export type Review = { left: number; card?: Card; line?: LineCard }
@@ -74,6 +85,7 @@ export type Checked = {
 
 // Рисунок сцены из public/scenes.
 export const picture = (course: string, image: string) => `/scenes/${course}/${image}.svg`
+export const livePicture = (course: string, image: string) => `/scenes/${course}/${image}.live.svg`
 
 // Ошибка от сервера вместе с кодом ответа: по 401 понимаем, что человек не вошёл.
 class ApiError extends Error {
