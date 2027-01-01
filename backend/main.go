@@ -31,6 +31,17 @@ func main() {
 		log.Printf("курс %s: сцен %d, слов %d", c.ID, len(c.Scenes), len(c.Words))
 	}
 	log.Printf("API на http://%s", *addr)
-	srv := &http.Server{Addr: *addr, Handler: web.New(courses, st, time.Now), ReadHeaderTimeout: 5 * time.Second}
-	log.Fatal(srv.ListenAndServe())
+	log.Fatal(newServer(*addr, web.New(courses, st, time.Now)).ListenAndServe())
+}
+
+// newServer не ждёт вечно: кто шлёт запрос по байту или молчит, того отключаем, иначе такие соединения копятся.
+func newServer(addr string, h http.Handler) *http.Server {
+	return &http.Server{
+		Addr: addr, Handler: h,
+		ReadHeaderTimeout: 5 * time.Second,
+		ReadTimeout:       10 * time.Second,
+		WriteTimeout:      30 * time.Second,
+		IdleTimeout:       time.Minute,
+		MaxHeaderBytes:    16 << 10,
+	}
 }

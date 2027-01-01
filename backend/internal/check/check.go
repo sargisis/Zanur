@@ -33,9 +33,10 @@ type Result struct {
 // Words приводит текст к списку слов для сравнения: как Split, но в нижнем регистре.
 func Words(text string) []string { return Split(strings.ToLower(text)) }
 
-// Split делит текст на слова без пунктуации. Все виды апострофа считаются одним.
+// Split делит текст на слова без пунктуации. Все виды апострофа считаются одним,
+// знак ударения (U+0301) выбрасываем: он не часть слова.
 func Split(text string) []string {
-	text = strings.NewReplacer("’", "'", "ʼ", "'", "`", "'", "‘", "'").Replace(text)
+	text = strings.NewReplacer("’", "'", "ʼ", "'", "`", "'", "‘", "'", "\u0301", "").Replace(text)
 	fields := strings.FieldsFunc(text, func(r rune) bool {
 		return !unicode.IsLetter(r) && !unicode.IsDigit(r) && !unicode.IsMark(r) && r != '\'' && r != '-'
 	})

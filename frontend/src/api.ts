@@ -19,7 +19,7 @@ export type HomeScene = {
   started: boolean
   finished: boolean
 }
-export type Home = { scenes: HomeScene[]; due: number }
+export type Home = { scenes: HomeScene[]; due: number; words: number }
 
 export type NewWord = { text: string; translation: string }
 export type Line = {
@@ -75,28 +75,66 @@ export type Checked = {
 // Рисунок сцены из public/scenes.
 export const picture = (course: string, image: string) => `/scenes/${course}/${image}.svg`
 
+// Ошибка от сервера вместе с кодом ответа: по 401 понимаем, что человек не вошёл.
+class ApiError extends Error {
+  status: number
+  constructor(status: number, text: string) {
+    super(text)
+    this.status = status
+  }
+}
+
 async function request<T>(path: string, body?: object): Promise<T> {
   let res: Response
   try {
-    res = await fetch('/api/courses' + path, body && { method: 'POST', body: JSON.stringify(body) })
+    res = await fetch('/api' + path, body && { method: 'POST', body: JSON.stringify(body) })
   } catch {
     throw new Error('Нет связи с сервером. Проверь, что он запущен, и попробуй ещё раз.')
   }
   const data = await res.json().catch(() => null)
   if (!res.ok || data === null) {
-    throw new Error(data?.error ?? 'Сервер не отвечает. Проверь, что он запущен, и попробуй ещё раз.')
+    throw new ApiError(res.status, data?.error ?? 'Сервер не отвечает. Проверь, что он запущен, и попробуй ещё раз.')
   }
   return data
 }
 
-export const getCourses = () => request<Course[]>('')
-export const getHome = (course: string) => request<Home>(`/${course}/home`)
-export const getScene = (course: string, id: string) => request<Scene>(`/${course}/scenes/${id}`)
-export const restartScene = (course: string, id: string) => request<object>(`/${course}/scenes/${id}/restart`, {})
-export const getReview = (course: string) => request<Review>(`/${course}/review`)
+export type User = { email: string }
+
+export const register = (email: string, password: string) => request<User>('/register', { email, password })
+export const login = (email: string, password: string) => request<User>('/login', { email, password })
+export const logout = () => request<object>('/logout', {})
+
+// Без user человек ещё не вошёл, это не ошибка.
+export async function getMe(): Promise<{ user?: User }> {
+  try {
+    return { user: await request<User>('/me') }
+  } catch (e) {
+    if (e instanceof ApiError && e.status === 401) return {}
+    throw e
+  }
+}
+
+// Запросы урока. Если сессия кончилась посреди занятия, страница открывается заново уже со входом.
+async function lesson<T>(path: string, body?: object): Promise<T> {
+  try {
+    return await request<T>('/courses' + path, body)
+  } catch (e) {
+    if (e instanceof ApiError && e.status === 401) {
+      location.hash = 'login'
+      location.reload()
+    }
+    throw e
+  }
+}
+
+export const getCourses = () => lesson<Course[]>('')
+export const getHome = (course: string) => lesson<Home>(`/${course}/home`)
+export const getScene = (course: string, id: string) => lesson<Scene>(`/${course}/scenes/${id}`)
+export const restartScene = (course: string, id: string) => lesson<object>(`/${course}/scenes/${id}/restart`, {})
+export const getReview = (course: string) => lesson<Review>(`/${course}/review`)
 
 // base - "/scenes/s0", "/review" или "/review/lines": отвечают везде одинаково.
 export const sendAnswer = (course: string, base: string, item: string, text: string) =>
-  request<Checked>(`/${course}${base}/answer`, { item, text })
+  lesson<Checked>(`/${course}${base}/answer`, { item, text })
 export const reveal = (course: string, base: string, item: string) =>
-  request<{ answer: string }>(`/${course}${base}/reveal`, { item })
+  lesson<{ answer: string }>(`/${course}${base}/reveal`, { item })

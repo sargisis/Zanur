@@ -27,12 +27,12 @@ func TestOldDatabaseKeepsProgress(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		got, err := s.Progress("c", "s")
+		got, err := s.Learner(1).Progress("c", "s")
 		if err != nil || got != want {
 			t.Fatalf("получили %+v, ждали %+v (%v)", got, want, err)
 		}
 		want.State = suspicion.State{Level: 3, Failed: true, Asking: 3, Asked: 3, Paused: true}
-		if err := s.SaveProgress("c", "s", want, nil, nil, time.Now()); err != nil {
+		if err := s.Learner(1).SaveProgress("c", "s", want, nil, nil, time.Now()); err != nil {
 			t.Fatal(err)
 		}
 		s.Close()
@@ -62,8 +62,64 @@ func TestOldQuestionBecomesLevelFour(t *testing.T) {
 		"asking": {Line: "l2", State: suspicion.State{Level: 4, Failed: true, Asking: 4, Asked: 4}},
 		"calm":   {Line: "l3", State: suspicion.State{Level: 1}},
 	} {
-		if got, err := s.Progress("c", scene); err != nil || got != want {
+		if got, err := s.Learner(1).Progress("c", scene); err != nil || got != want {
 			t.Errorf("%s: получили %+v, ждали %+v (%v)", scene, got, want, err)
 		}
+	}
+}
+
+// Прогресс, накопленный до аккаунтов, целиком достаётся первому, кто зарегистрировался, и только ему.
+func TestOldProgressGoesToFirstUser(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "old.db")
+	db, err := sql.Open("sqlite3", path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := db.Exec(schema + migrations[0] + migrations[1] + migrations[2] + `PRAGMA user_version = 3;
+		INSERT INTO progress (course, scene, line, suspicion, asked, paused) VALUES ('c', 's', 'l2', 2, 3, 1);
+		INSERT INTO cards (course, word, due, failed, fsrs) VALUES ('c', 'w', 10, 1, '{}');
+		INSERT INTO line_cards (course, line, stage, due, failed, fsrs) VALUES ('c', 'l1', 2, 10, 1, '{}');
+		INSERT INTO answers (course, kind, item, text, verdict, at) VALUES ('c', 'scene', 'l1', 'x', 'wrong', 5)`); err != nil {
+		t.Fatal(err)
+	}
+	db.Close()
+
+	s, err := Open(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer s.Close()
+	now := time.Unix(100, 0)
+	for i, email := range []string{"first@test", "second@test"} {
+		u, err := s.AddUser(email, "хеш", now)
+		if err != nil {
+			t.Fatal(err)
+		}
+		l := s.Learner(u.ID)
+		p, err1 := l.Progress("c", "s")
+		cards, err2 := l.Due("c", now)
+		lines, err3 := l.DueLines("c", now)
+		if err1 != nil || err2 != nil || err3 != nil {
+			t.Fatal(err1, err2, err3)
+		}
+		if i == 1 {
+			if p != (Progress{}) || len(cards)+len(lines) != 0 {
+				t.Errorf("второму достался чужой прогресс: %+v %v %v", p, cards, lines)
+			}
+			continue
+		}
+		if want := (Progress{Line: "l2", State: suspicion.State{Level: 2, Asked: 3, Paused: true}}); p != want {
+			t.Errorf("место в сцене: %+v", p)
+		}
+		if len(cards) != 1 || cards[0].Word != "w" || !cards[0].Failed {
+			t.Errorf("слова: %+v", cards)
+		}
+		if len(lines) != 1 || lines[0].ID != "l1" || lines[0].Stage != 2 || !lines[0].Failed {
+			t.Errorf("реплики: %+v", lines)
+		}
+	}
+	var answers int
+	if err := s.db.QueryRow(`SELECT count(*) FROM answers WHERE user_id = 1`).Scan(&answers); err != nil || answers != 1 {
+		t.Errorf("ответов %d (%v)", answers, err)
 	}
 }

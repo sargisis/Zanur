@@ -4,6 +4,7 @@ package web
 import (
 	"encoding/json"
 	"errors"
+	"fmt"
 	"log"
 	"math/rand/v2"
 	"net/http"
@@ -24,6 +25,14 @@ type server struct {
 	courses []*story.Course
 	store   *store.Store
 	now     func() time.Time
+	limit   *limiter
+	hashing chan struct{} // места для проверки паролей, см. hash
+}
+
+// lesson - один запрос вошедшего человека: store видит только его прогресс.
+type lesson struct {
+	store *store.Learner
+	now   func() time.Time
 }
 
 // httpError - ошибка, текст которой можно показать человеку.
@@ -35,34 +44,33 @@ type httpError struct {
 func (e httpError) Error() string { return e.text }
 
 func New(courses []*story.Course, st *store.Store, now func() time.Time) http.Handler {
-	s := &server{courses, st, now}
+	s := &server{courses, st, now, newLimiter(), make(chan struct{}, maxHashing)}
 	mux := http.NewServeMux()
-	mux.HandleFunc("GET /api/courses", s.listCourses)
+	mux.HandleFunc("POST /api/register", handle(s.register))
+	mux.HandleFunc("POST /api/login", handle(s.login))
+	mux.HandleFunc("POST /api/logout", handle(s.logout))
+	mux.HandleFunc("GET /api/me", handle(s.me))
+	mux.HandleFunc("GET /api/courses", handle(s.listCourses))
 	const c = "/api/courses/{course}"
-	mux.HandleFunc("GET "+c+"/home", s.course(s.home))
-	mux.HandleFunc("GET "+c+"/scenes/{id}", s.course(s.scene))
-	mux.HandleFunc("POST "+c+"/scenes/{id}/answer", s.course(s.sceneAnswer))
-	mux.HandleFunc("POST "+c+"/scenes/{id}/reveal", s.course(s.sceneReveal))
-	mux.HandleFunc("POST "+c+"/scenes/{id}/restart", s.course(s.sceneRestart))
-	mux.HandleFunc("GET "+c+"/review", s.course(s.review))
-	mux.HandleFunc("POST "+c+"/review/answer", s.course(s.reviewAnswer))
-	mux.HandleFunc("POST "+c+"/review/reveal", s.course(s.reviewReveal))
-	mux.HandleFunc("POST "+c+"/review/lines/answer", s.course(s.lineAnswer))
-	mux.HandleFunc("POST "+c+"/review/lines/reveal", s.course(s.lineReveal))
+	mux.HandleFunc("GET "+c+"/home", s.course((*lesson).home))
+	mux.HandleFunc("GET "+c+"/scenes/{id}", s.course((*lesson).scene))
+	mux.HandleFunc("POST "+c+"/scenes/{id}/answer", s.course((*lesson).sceneAnswer))
+	mux.HandleFunc("POST "+c+"/scenes/{id}/reveal", s.course((*lesson).sceneReveal))
+	mux.HandleFunc("POST "+c+"/scenes/{id}/restart", s.course((*lesson).sceneRestart))
+	mux.HandleFunc("GET "+c+"/review", s.course((*lesson).review))
+	mux.HandleFunc("POST "+c+"/review/answer", s.course((*lesson).reviewAnswer))
+	mux.HandleFunc("POST "+c+"/review/reveal", s.course((*lesson).reviewReveal))
+	mux.HandleFunc("POST "+c+"/review/lines/answer", s.course((*lesson).lineAnswer))
+	mux.HandleFunc("POST "+c+"/review/lines/reveal", s.course((*lesson).lineReveal))
 	// Чужой сайт, открытый в том же браузере, не сможет менять прогресс.
 	return http.NewCrossOriginProtection().Handler(mux)
 }
 
-// course находит курс из адреса, а ответ или ошибку обработчика отдаёт как JSON.
-func (s *server) course(h func(*story.Course, *http.Request) (any, error)) http.HandlerFunc {
+// handle отдаёт ответ или ошибку обработчика как JSON.
+func handle(h func(http.ResponseWriter, *http.Request) (any, error)) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
-		i := slices.IndexFunc(s.courses, func(c *story.Course) bool { return c.ID == r.PathValue("course") })
-		if i < 0 {
-			writeJSON(w, http.StatusNotFound, map[string]string{"error": "Такого курса нет."})
-			return
-		}
 		r.Body = http.MaxBytesReader(w, r.Body, 4096)
-		body, err := h(s.courses[i], r)
+		body, err := h(w, r)
 		var he httpError
 		switch {
 		case err == nil:
@@ -74,6 +82,25 @@ func (s *server) course(h func(*story.Course, *http.Request) (any, error)) http.
 			writeJSON(w, http.StatusInternalServerError, map[string]string{"error": "Сервер не справился. Попробуй ещё раз."})
 		}
 	}
+}
+
+// course пускает только вошедших и находит курс из адреса.
+func (s *server) course(h func(*lesson, *story.Course, *http.Request) (any, error)) http.HandlerFunc {
+	return handle(func(w http.ResponseWriter, r *http.Request) (any, error) {
+		u, err := s.user(w, r)
+		if err != nil {
+			return nil, err
+		}
+		// Каждый ответ пишется в базу, без предела одним аккаунтом можно забить диск.
+		if r.Method == http.MethodPost && !s.limit.allow(fmt.Sprintf("user %d", u.ID), perUser, s.now()) {
+			return nil, errTooFast
+		}
+		i := slices.IndexFunc(s.courses, func(c *story.Course) bool { return c.ID == r.PathValue("course") })
+		if i < 0 {
+			return nil, httpError{http.StatusNotFound, "Такого курса нет."}
+		}
+		return h(&lesson{s.store.Learner(u.ID), s.now}, s.courses[i], r)
+	})
 }
 
 func writeJSON(w http.ResponseWriter, code int, v any) {
@@ -94,12 +121,15 @@ type courseView struct {
 	Voice  string   `json:"voice"` // модель распознавания речи, пусто - голоса у курса нет
 }
 
-func (s *server) listCourses(w http.ResponseWriter, _ *http.Request) {
+func (s *server) listCourses(w http.ResponseWriter, r *http.Request) (any, error) {
+	if _, err := s.user(w, r); err != nil {
+		return nil, err
+	}
 	views := []courseView{}
 	for _, c := range s.courses {
 		views = append(views, courseView{c.ID, c.Target, c.Native, c.Name, c.About, append([]string{}, c.Keys...), c.Voice})
 	}
-	writeJSON(w, http.StatusOK, views)
+	return views, nil
 }
 
 type homeScene struct {
@@ -115,9 +145,10 @@ type homeScene struct {
 type homeView struct {
 	Scenes []homeScene `json:"scenes"`
 	Due    int         `json:"due"`
+	Words  int         `json:"words"` // сколько слов курса уже в повторении
 }
 
-func (s *server) home(c *story.Course, _ *http.Request) (any, error) {
+func (s *lesson) home(c *story.Course, _ *http.Request) (any, error) {
 	v := homeView{}
 	for _, sc := range c.Scenes {
 		p, err := s.store.Progress(c.ID, sc.ID)
@@ -131,7 +162,16 @@ func (s *server) home(c *story.Course, _ *http.Request) (any, error) {
 		return nil, err
 	}
 	lines, err := s.dueLines(c)
+	if err != nil {
+		return nil, err
+	}
 	v.Due = len(words) + len(lines)
+	known, err := s.store.Known(c.ID)
+	for word := range known {
+		if _, ok := c.Words[word]; ok { // слово могли убрать из курса
+			v.Words++
+		}
+	}
 	return v, err
 }
 
@@ -171,7 +211,7 @@ type sceneView struct {
 	Ending    string    `json:"ending,omitempty"`
 }
 
-func (s *server) scene(c *story.Course, r *http.Request) (any, error) {
+func (s *lesson) scene(c *story.Course, r *http.Request) (any, error) {
 	sc, p, err := s.progress(c, r)
 	if err != nil {
 		return nil, err
@@ -187,7 +227,7 @@ func (s *server) scene(c *story.Course, r *http.Request) (any, error) {
 }
 
 // progress находит сцену из адреса и место, на котором в ней остановились.
-func (s *server) progress(c *story.Course, r *http.Request) (*story.Scene, store.Progress, error) {
+func (s *lesson) progress(c *story.Course, r *http.Request) (*story.Scene, store.Progress, error) {
 	sc := c.Scene(r.PathValue("id"))
 	if sc == nil {
 		return nil, store.Progress{}, httpError{http.StatusNotFound, "Такой сцены нет."}
@@ -207,7 +247,7 @@ func currentLine(sc *story.Scene, p store.Progress) story.Line {
 	return sc.Lines[current(sc, p)]
 }
 
-func (s *server) newLineView(c *story.Course, l story.Line) (*lineView, error) {
+func (s *lesson) newLineView(c *story.Course, l story.Line) (*lineView, error) {
 	known, err := s.store.Known(c.ID)
 	if err != nil {
 		return nil, err
@@ -271,7 +311,7 @@ type sceneAnswerView struct {
 }
 
 // lineToAnswer проверяет, что отвечают на ту реплику, на которой стоит сцена.
-func (s *server) lineToAnswer(c *story.Course, r *http.Request, item string) (*story.Scene, store.Progress, story.Line, error) {
+func (s *lesson) lineToAnswer(c *story.Course, r *http.Request, item string) (*story.Scene, store.Progress, story.Line, error) {
 	sc, p, err := s.progress(c, r)
 	if err != nil {
 		return nil, p, story.Line{}, err
@@ -283,7 +323,7 @@ func (s *server) lineToAnswer(c *story.Course, r *http.Request, item string) (*s
 	return sc, p, l, nil
 }
 
-func (s *server) sceneAnswer(c *story.Course, r *http.Request) (any, error) {
+func (s *lesson) sceneAnswer(c *story.Course, r *http.Request) (any, error) {
 	req, err := readAnswer(r, true)
 	if err != nil {
 		return nil, err
@@ -311,7 +351,7 @@ func (s *server) sceneAnswer(c *story.Course, r *http.Request) (any, error) {
 	return v, s.store.SaveProgress(c.ID, sc.ID, p, nil, nil, s.now())
 }
 
-func (s *server) sceneReveal(c *story.Course, r *http.Request) (any, error) {
+func (s *lesson) sceneReveal(c *story.Course, r *http.Request) (any, error) {
 	req, err := readAnswer(r, false)
 	if err != nil {
 		return nil, err
@@ -328,7 +368,7 @@ func (s *server) sceneReveal(c *story.Course, r *http.Request) (any, error) {
 
 // advance ведёт историю дальше, а пройденная реплика становится карточкой повторения.
 // firstTry: ответил сам и без ошибок. После лишнего вопроса сцена остаётся на той же реплике.
-func (s *server) advance(c *story.Course, sc *story.Scene, p store.Progress, next suspicion.State, firstTry bool) error {
+func (s *lesson) advance(c *story.Course, sc *story.Scene, p store.Progress, next suspicion.State, firstTry bool) error {
 	l := currentLine(sc, p)
 	to := store.Progress{Line: sc.Lines[current(sc, p)].ID, State: next}
 	switch {
@@ -345,7 +385,7 @@ func (s *server) advance(c *story.Course, sc *story.Scene, p store.Progress, nex
 	return s.store.SaveProgress(c.ID, sc.ID, to, l.Words, lines, s.now())
 }
 
-func (s *server) sceneRestart(c *story.Course, r *http.Request) (any, error) {
+func (s *lesson) sceneRestart(c *story.Course, r *http.Request) (any, error) {
 	sc := c.Scene(r.PathValue("id"))
 	if sc == nil {
 		return nil, httpError{http.StatusNotFound, "Такой сцены нет."}
@@ -383,7 +423,7 @@ type cardView struct {
 }
 
 // due - карточки, которые пора повторить. Слова, убранные из курса, пропускаем.
-func (s *server) due(c *story.Course) ([]store.Card, error) {
+func (s *lesson) due(c *story.Course) ([]store.Card, error) {
 	cards, err := s.store.Due(c.ID, s.now())
 	return slices.DeleteFunc(cards, func(card store.Card) bool {
 		_, ok := c.Words[card.Word]
@@ -391,7 +431,7 @@ func (s *server) due(c *story.Course) ([]store.Card, error) {
 	}), err
 }
 
-func (s *server) review(c *story.Course, _ *http.Request) (any, error) {
+func (s *lesson) review(c *story.Course, _ *http.Request) (any, error) {
 	cards, err := s.due(c)
 	if err != nil {
 		return nil, err
@@ -424,7 +464,7 @@ func newLineCardView(c *story.Course, card store.LineCard) *lineCardView {
 }
 
 // dueLines - реплики, которые пора повторить. Убранные из курса пропускаем.
-func (s *server) dueLines(c *story.Course) ([]store.LineCard, error) {
+func (s *lesson) dueLines(c *story.Course) ([]store.LineCard, error) {
 	cards, err := s.store.DueLines(c.ID, s.now())
 	return slices.DeleteFunc(cards, func(card store.LineCard) bool {
 		_, l := c.Line(card.ID)
@@ -432,7 +472,7 @@ func (s *server) dueLines(c *story.Course) ([]store.LineCard, error) {
 	}), err
 }
 
-func (s *server) dueLine(c *story.Course, id string) (store.LineCard, *story.Line, error) {
+func (s *lesson) dueLine(c *story.Course, id string) (store.LineCard, *story.Line, error) {
 	cards, err := s.dueLines(c)
 	if err != nil {
 		return store.LineCard{}, nil, err
@@ -446,7 +486,7 @@ func (s *server) dueLine(c *story.Course, id string) (store.LineCard, *story.Lin
 	return store.LineCard{}, nil, httpError{http.StatusConflict, "Эта реплика уже повторена. Обнови страницу."}
 }
 
-func (s *server) lineAnswer(c *story.Course, r *http.Request) (any, error) {
+func (s *lesson) lineAnswer(c *story.Course, r *http.Request) (any, error) {
 	req, err := readAnswer(r, true)
 	if err != nil {
 		return nil, err
@@ -466,7 +506,7 @@ func (s *server) lineAnswer(c *story.Course, r *http.Request) (any, error) {
 	return v, s.store.SaveLine(c.ID, card)
 }
 
-func (s *server) lineReveal(c *story.Course, r *http.Request) (any, error) {
+func (s *lesson) lineReveal(c *story.Course, r *http.Request) (any, error) {
 	req, err := readAnswer(r, false)
 	if err != nil {
 		return nil, err
@@ -505,7 +545,7 @@ func newCardView(c *story.Course, key string) *cardView {
 	return v
 }
 
-func (s *server) dueCard(c *story.Course, word string) (store.Card, error) {
+func (s *lesson) dueCard(c *story.Course, word string) (store.Card, error) {
 	cards, err := s.due(c)
 	if err != nil {
 		return store.Card{}, err
@@ -518,7 +558,7 @@ func (s *server) dueCard(c *story.Course, word string) (store.Card, error) {
 	return store.Card{}, httpError{http.StatusConflict, "Это слово уже повторено. Обнови страницу."}
 }
 
-func (s *server) reviewAnswer(c *story.Course, r *http.Request) (any, error) {
+func (s *lesson) reviewAnswer(c *story.Course, r *http.Request) (any, error) {
 	req, err := readAnswer(r, true)
 	if err != nil {
 		return nil, err
@@ -545,7 +585,7 @@ func (s *server) reviewAnswer(c *story.Course, r *http.Request) (any, error) {
 	return v, err
 }
 
-func (s *server) reviewReveal(c *story.Course, r *http.Request) (any, error) {
+func (s *lesson) reviewReveal(c *story.Course, r *http.Request) (any, error) {
 	req, err := readAnswer(r, false)
 	if err != nil {
 		return nil, err
@@ -560,12 +600,12 @@ func (s *server) reviewReveal(c *story.Course, r *http.Request) (any, error) {
 	return map[string]string{"answer": c.Words[card.Word].Text}, s.grade(c, card, false)
 }
 
-func (s *server) grade(c *story.Course, card store.Card, remembered bool) error {
+func (s *lesson) grade(c *story.Course, card store.Card, remembered bool) error {
 	card.FSRS = review.Grade(card.FSRS, remembered, s.now())
 	card.Failed = false
 	return s.store.SaveCard(c.ID, card)
 }
 
-func (s *server) log(c *story.Course, kind, item, text, verdict string) error {
+func (s *lesson) log(c *story.Course, kind, item, text, verdict string) error {
 	return s.store.LogAnswer(store.Answer{Course: c.ID, Kind: kind, Item: item, Text: text, Verdict: verdict, At: s.now()})
 }

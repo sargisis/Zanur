@@ -1,0 +1,73 @@
+package store
+
+import (
+	"database/sql"
+	"errors"
+	"time"
+)
+
+// ErrEmailTaken - такая почта уже зарегистрирована.
+var ErrEmailTaken = errors.New("почта занята")
+
+type User struct {
+	ID       int64
+	Email    string
+	Password string // хеш bcrypt
+}
+
+// AddUser заводит аккаунт. Почту передавай уже в нижнем регистре.
+func (s *Store) AddUser(email, password string, now time.Time) (User, error) {
+	res, err := s.db.Exec(`INSERT INTO users (email, password, created) VALUES (?, ?, ?) ON CONFLICT DO NOTHING`,
+		email, password, now.Unix())
+	if err != nil {
+		return User{}, err
+	}
+	if n, err := res.RowsAffected(); err != nil {
+		return User{}, err
+	} else if n == 0 {
+		return User{}, ErrEmailTaken
+	}
+	id, err := res.LastInsertId()
+	return User{id, email, password}, err
+}
+
+// UserByEmail возвращает пустого User, если такого нет.
+func (s *Store) UserByEmail(email string) (User, error) {
+	var u User
+	err := s.db.QueryRow(`SELECT id, email, password FROM users WHERE email = ?`, email).Scan(&u.ID, &u.Email, &u.Password)
+	if errors.Is(err, sql.ErrNoRows) {
+		err = nil
+	}
+	return u, err
+}
+
+// AddSession запоминает вход и заодно убирает просроченные.
+func (s *Store) AddSession(token string, user int64, expires, now time.Time) error {
+	if _, err := s.db.Exec(`DELETE FROM sessions WHERE expires <= ?`, now.Unix()); err != nil {
+		return err
+	}
+	_, err := s.db.Exec(`INSERT INTO sessions (token, user_id, expires) VALUES (?, ?, ?)`, token, user, expires.Unix())
+	return err
+}
+
+// Session возвращает пустого User, если такой сессии нет или она кончилась.
+func (s *Store) Session(token string, now time.Time) (User, time.Time, error) {
+	var u User
+	var expires int64
+	err := s.db.QueryRow(`SELECT u.id, u.email, u.password, s.expires FROM sessions s JOIN users u ON u.id = s.user_id
+		WHERE s.token = ? AND s.expires > ?`, token, now.Unix()).Scan(&u.ID, &u.Email, &u.Password, &expires)
+	if errors.Is(err, sql.ErrNoRows) {
+		err = nil
+	}
+	return u, time.Unix(expires, 0), err
+}
+
+func (s *Store) ExtendSession(token string, expires time.Time) error {
+	_, err := s.db.Exec(`UPDATE sessions SET expires = ? WHERE token = ?`, expires.Unix(), token)
+	return err
+}
+
+func (s *Store) DeleteSession(token string) error {
+	_, err := s.db.Exec(`DELETE FROM sessions WHERE token = ?`, token)
+	return err
+}

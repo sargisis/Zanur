@@ -18,9 +18,11 @@ type client struct {
 	t   *testing.T
 	h   http.Handler
 	now time.Time
+
+	cookie *http.Cookie // сессия, её ставит и убирает сервер
 }
 
-// newClient поднимает настоящий контент вместе с маленьким курсом из testdata.
+// newClient поднимает настоящий контент вместе с маленьким курсом из testdata и входит под новым аккаунтом.
 func newClient(t *testing.T) *client {
 	t.Helper()
 	var courses []*story.Course
@@ -38,12 +40,30 @@ func newClient(t *testing.T) *client {
 	t.Cleanup(func() { st.Close() })
 	c := &client{t: t, now: time.Date(2027, 1, 1, 12, 0, 0, 0, time.UTC)}
 	c.h = New(courses, st, func() time.Time { return c.now })
+	if code, body := c.api("POST", "/api/register", account("test@example.com", "длинный пароль")); code != http.StatusOK {
+		t.Fatalf("регистрация: %d %s", code, body)
+	}
 	return c
 }
 
 func (c *client) raw(method, path, body string) (int, string) {
+	return c.api(method, "/api/courses"+path, body)
+}
+
+// api отправляет запрос вместе с cookie, как это делает браузер.
+func (c *client) api(method, path, body string) (int, string) {
+	r := httptest.NewRequest(method, path, strings.NewReader(body))
+	if c.cookie != nil {
+		r.AddCookie(c.cookie)
+	}
 	w := httptest.NewRecorder()
-	c.h.ServeHTTP(w, httptest.NewRequest(method, "/api/courses"+path, strings.NewReader(body)))
+	c.h.ServeHTTP(w, r)
+	for _, cookie := range w.Result().Cookies() {
+		c.cookie = cookie
+		if cookie.MaxAge < 0 {
+			c.cookie = nil
+		}
+	}
 	return w.Code, w.Body.String()
 }
 
@@ -136,8 +156,8 @@ func TestWalkRealScenes(t *testing.T) {
 				t.Errorf("%s не закончилась", base)
 			}
 		}
-		if h := call[homeView](c, "GET", "/"+course.ID+"/home", ""); h.Due != len(course.Words) {
-			t.Errorf("%s: к повторению %d слов из %d", course.ID, h.Due, len(course.Words))
+		if h := call[homeView](c, "GET", "/"+course.ID+"/home", ""); h.Due != len(course.Words) || h.Words != len(course.Words) {
+			t.Errorf("%s: к повторению %d, в памяти %d из %d", course.ID, h.Due, h.Words, len(course.Words))
 		}
 	}
 }
@@ -419,7 +439,7 @@ func TestLineStages(t *testing.T) {
 	// wait ждёт, пока реплика вернётся, а слово, если оно мешает, повторяет.
 	wait := func(stage, task, situation string) {
 		t.Helper()
-		c.now = c.now.AddDate(0, 3, 0)
+		c.now = c.now.AddDate(0, 0, 85) // меньше 90 дней, иначе кончится сессия
 		if r := call[reviewView](c, "GET", "/en-ru/review", ""); r.Card != nil {
 			call[answerView](c, "POST", "/en-ru/review/answer", answer("bread", "bread"))
 		}
