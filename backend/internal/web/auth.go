@@ -150,6 +150,9 @@ func (s *server) hash(ctx context.Context, work func() error) error {
 
 func (s *server) logout(w http.ResponseWriter, r *http.Request) (any, error) {
 	if c, err := r.Cookie(cookieName); err == nil {
+		if !s.limit.allow("logout address "+address(r), perAddress, s.now()) {
+			return nil, errTooMany
+		}
 		if err := s.store.DeleteSession(hashToken(c.Value)); err != nil {
 			return nil, err
 		}
