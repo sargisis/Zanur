@@ -6,31 +6,37 @@ import { useColors } from './theme'
 
 type Props = {
   course: string
-  image: string
+  image?: string
   live?: boolean // есть живая версия: в ней движение и лица
   level?: number // какое лицо показать, 0-4
+  fade?: boolean // нижний край растворяется в фоне экрана, верхний темнее под часами телефона
+  shade?: boolean // темнее только верх
   style: StyleProp<ViewStyle>
 }
 
 // Рисунок во встроенном окошке браузера. Сами рисунки те же, что на сайте: движение в их <style>,
 // лица в data-faces. React Native такого не умеет, а браузер умеет.
-export default function Picture({ course, image, live = false, level = 0, style }: Props) {
+export default function Picture({ course, image, live = false, level = 0, fade, shade, style }: Props) {
   const c = useColors()
   const [html, setHtml] = useState('')
+  const top = 'linear-gradient(#0b1030b3, #0b103000 110px)'
+  const bottom = `linear-gradient(transparent 46%, ${c.bg})`
+  const over = fade || shade ? `<style>body::after{content:"";position:fixed;inset:0;background:${fade ? top + ',' + bottom : top}}</style>` : ''
   const web = useRef<WebView<{}>>(null)
 
   useEffect(() => {
     let left = false
     async function load() {
+      if (!image) return
       const moving = live && (await getPicture(course, image + '.live'))
       const svg = moving || (await getPicture(course, image))
-      if (!left && svg) setHtml(moving ? livePage(svg) : stillPage(svg))
+      if (!left && svg) setHtml((moving ? livePage(svg) : stillPage(svg)) + over)
     }
     load()
     return () => {
       left = true
     }
-  }, [course, image, live])
+  }, [course, image, live, over])
 
   function show(time: number) {
     web.current?.injectJavaScript(`window.show && show(${level}, ${time}); true`)
@@ -40,7 +46,7 @@ export default function Picture({ course, image, live = false, level = 0, style 
   }, [level])
 
   return (
-    <View style={[{ backgroundColor: c.accentLight, overflow: 'hidden' }, style]} pointerEvents="none" accessible={false}>
+    <View style={[{ backgroundColor: c.surface, overflow: 'hidden' }, style]} pointerEvents="none" accessible={false}>
       {html !== '' && (
         <WebView<{}>
           ref={web}

@@ -1,19 +1,19 @@
-import { useCallback, useEffect, useRef, useState } from 'react'
-import { BackHandler, KeyboardAvoidingView, ScrollView, StyleSheet, View, useWindowDimensions, type ScrollViewInstance } from 'react-native'
-import { SafeAreaView } from 'react-native-safe-area-context'
+import { useCallback, useRef, useState } from 'react'
+import { StyleSheet, View, type ScrollViewInstance } from 'react-native'
 import { getScene, restartScene, type Checked, type Course, type Scene } from './api'
 import AnswerForm from './AnswerForm'
+import { Problem } from './Cover'
 import Passport from './Passport'
-import Picture from './Picture'
+import Stage from './Stage'
 import { useColors } from './theme'
-import { Bar, Button, Card, Loading, Problem, Translation, Txt } from './ui'
+import { Button, Card, Loading, Translation, Txt } from './ui'
+import { useBack } from './useBack'
 import { useLoad } from './useLoad'
 
 type Props = { course: Course; id: string; onScene: (id: string) => void; onHome: (passed?: string) => void }
 
 export default function SceneScreen({ course, id, onScene, onHome }: Props) {
   const c = useColors()
-  const { height } = useWindowDimensions()
   const { data: scene, error, reload } = useLoad(() => getScene(course.id, id), id)
   const [checked, setChecked] = useState<Checked>() // последний ответ на текущую реплику
   const scroll = useRef<ScrollViewInstance>(null)
@@ -22,14 +22,7 @@ export default function SceneScreen({ course, id, onScene, onHome }: Props) {
   // Сцену только что прошли: на карте поезд поедет к следующей станции.
   const goHome = useCallback(() => onHome(scene?.finished && played.current ? id : undefined), [scene, id, onHome])
 
-  // Кнопка «Назад» на Android ведёт к станциям, а не закрывает приложение.
-  useEffect(() => {
-    const back = BackHandler.addEventListener('hardwareBackPress', () => {
-      goHome()
-      return true
-    })
-    return () => back.remove()
-  }, [goHome])
+  useBack(goHome)
 
   if (error) return <Problem error={error} onRetry={reload} onHome={goHome} />
   if (!scene) return <Loading />
@@ -54,53 +47,54 @@ export default function SceneScreen({ course, id, onScene, onHome }: Props) {
   // После ловушки персонаж говорит своё, а не повторяет вопрос.
   const says = checked?.reaction ?? line
   return (
-    <SafeAreaView style={[s.screen, { backgroundColor: c.bg }]}>
-      <Bar onBack={goHome} done={scene.finished ? scene.total : scene.number - 1} total={scene.total} />
-      {/* Рисунок не прокручивается: лицо персонажа всегда на виду. */}
-      <Picture course={course.id} image={scene.image} live={scene.live} level={level} style={{ height: Math.min(264, height * 0.3) }} />
-
-      <KeyboardAvoidingView behavior="padding" style={s.screen}>
-        <ScrollView ref={scroll} keyboardShouldPersistTaps="handled" contentContainerStyle={s.content}>
-          {line && says ? (
-            <>
-              {scene.number === 1 && !checked && <Txt>{scene.intro}</Txt>}
-              <View style={s.npc}>
-                <View style={s.row}>
-                  <Txt kind="small" color="muted">{line.speaker}</Txt>
-                  {!scene.home && <Suspicion level={level} />}
-                </View>
-                <Txt kind="npc" accessibilityLiveRegion="polite">{says.npc}</Txt>
-                <Translation key={says.npc} text={says.npcTranslation} />
-              </View>
-              {line.newWords.length > 0 && !checked && (
-                <View style={[s.words, { backgroundColor: c.accentLight }]}>
-                  <Txt kind="small" color="muted">{line.newWords.length > 1 ? 'Новые слова' : 'Новое слово'}</Txt>
-                  {line.newWords.map((w) => (
-                    <Txt kind="bold" key={w.text}>{w.text} - {w.translation}</Txt>
-                  ))}
-                </View>
-              )}
-              <Txt>Скажи: <Txt kind="bold">«{line.task}»</Txt></Txt>
-              <AnswerForm
-                key={line.id}
-                course={course}
-                base={'/scenes/' + id}
-                item={line.id}
-                tiles={line.tiles.length > 0 ? line.tiles : undefined}
-                home={scene.home}
-                onChecked={(result) => {
-                  setChecked(result)
-                  setTimeout(() => scroll.current?.scrollToEnd(), 100) // разбор мог оказаться ниже экрана
-                }}
-                onNext={next}
-              />
-            </>
-          ) : (
-            <Finished course={course} scene={scene} onScene={onScene} onHome={goHome} onRestart={restart} />
+    <Stage
+      course={course.id}
+      image={scene.image}
+      live={scene.live}
+      level={level}
+      done={scene.finished ? scene.total : scene.number - 1}
+      total={scene.total}
+      onClose={goHome}
+      scroll={scroll}
+    >
+      {line && says ? (
+        <>
+          {scene.number === 1 && !checked && <Txt>{scene.intro}</Txt>}
+          <View style={s.npc}>
+            <View style={s.row}>
+              <Txt kind="small" color="accent">{line.speaker}</Txt>
+              {!scene.home && <Suspicion level={level} />}
+            </View>
+            <Txt kind="npc" accessibilityLiveRegion="polite">{says.npc}</Txt>
+            <Translation key={says.npc} text={says.npcTranslation} />
+          </View>
+          {line.newWords.length > 0 && !checked && (
+            <View style={[s.words, { backgroundColor: c.accentLight }]}>
+              <Txt kind="small" color="muted">{line.newWords.length > 1 ? 'Новые слова' : 'Новое слово'}</Txt>
+              {line.newWords.map((w) => (
+                <Txt kind="bold" key={w.text}>{w.text} - {w.translation}</Txt>
+              ))}
+            </View>
           )}
-        </ScrollView>
-      </KeyboardAvoidingView>
-    </SafeAreaView>
+          <Txt>Скажи: <Txt kind="bold">«{line.task}»</Txt></Txt>
+          <AnswerForm
+            key={line.id}
+            course={course}
+            base={'/scenes/' + id}
+            item={line.id}
+            tiles={line.tiles.length > 0 ? line.tiles : undefined}
+            home={scene.home}
+            onChecked={(result) => {
+              setChecked(result)
+              setTimeout(() => scroll.current?.scrollToEnd(), 100) // разбор мог оказаться ниже экрана
+            }}
+            onNext={next}
+          />
+        </>
+      ) : (
+        <Finished course={course} scene={scene} onScene={onScene} onHome={goHome} onRestart={restart} />
+      )}
+    </Stage>
   )
 }
 
@@ -148,8 +142,6 @@ function Suspicion({ level }: { level: number }) {
 }
 
 const s = StyleSheet.create({
-  screen: { flex: 1 },
-  content: { flexGrow: 1, gap: 12, padding: 20, paddingTop: 16 },
   row: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
   npc: { gap: 4 },
   words: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', columnGap: 14, rowGap: 4, paddingVertical: 10, paddingHorizontal: 14, borderRadius: 14 },

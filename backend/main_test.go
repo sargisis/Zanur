@@ -16,7 +16,7 @@ func TestServerHasTimeouts(t *testing.T) {
 func TestPictures(t *testing.T) {
 	h := pictures("../frontend/public")
 	for path, want := range map[string]int{
-		"/scenes/uk-ru/train.svg": 200, "/scenes/uk-ru/": 404, "/scenes/uk-ru/../../theme.js": 404, "/scenes/uk-ru/no.svg": 404,
+		"/scenes/uk-ru/train.svg": 200, "/scenes/uk-ru/hero.png": 200, "/scenes/uk-ru/": 404, "/scenes/uk-ru/../../theme.js": 404, "/scenes/uk-ru/no.svg": 404,
 	} {
 		w := httptest.NewRecorder()
 		h.ServeHTTP(w, httptest.NewRequest("GET", path, nil))

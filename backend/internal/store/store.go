@@ -320,8 +320,18 @@ func (l *Learner) Passed(course string) (map[string]bool, error) {
 
 // Due - слова курса, которые пора повторить, самые просроченные первыми.
 func (l *Learner) Due(course string, now time.Time) ([]Card, error) {
-	rows, err := l.db.Query(`SELECT word, failed, fsrs FROM cards WHERE user_id = ? AND course = ? AND due <= ?
-		ORDER BY due, rowid`, l.user, course, now.Unix())
+	return l.cards(`AND due <= ? ORDER BY due, rowid`, course, now.Unix())
+}
+
+// Cards - все слова курса, которые человек уже встретил, в порядке встречи.
+func (l *Learner) Cards(course string) ([]Card, error) {
+	return l.cards(`ORDER BY rowid`, course)
+}
+
+// rest - только наш текст, значения идут через ?.
+func (l *Learner) cards(rest string, args ...any) ([]Card, error) {
+	rows, err := l.db.Query(`SELECT word, failed, fsrs FROM cards WHERE user_id = ? AND course = ? `+rest,
+		append([]any{l.user}, args...)...)
 	if err != nil {
 		return nil, err
 	}

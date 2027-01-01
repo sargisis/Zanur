@@ -13,6 +13,7 @@ type User struct {
 	ID       int64
 	Email    string
 	Password string // хеш bcrypt
+	Created  time.Time
 }
 
 // AddUser заводит аккаунт. Почту передавай уже в нижнем регистре.
@@ -28,7 +29,7 @@ func (s *Store) AddUser(email, password string, now time.Time) (User, error) {
 		return User{}, ErrEmailTaken
 	}
 	id, err := res.LastInsertId()
-	return User{id, email, password}, err
+	return User{id, email, password, now}, err
 }
 
 // DeleteUser стирает человека и всё, что о нём записано: либо всё сразу, либо ничего.
@@ -57,10 +58,12 @@ func (s *Store) DeleteUser(id int64) error {
 // UserByEmail возвращает пустого User, если такого нет.
 func (s *Store) UserByEmail(email string) (User, error) {
 	var u User
-	err := s.db.QueryRow(`SELECT id, email, password FROM users WHERE email = ?`, email).Scan(&u.ID, &u.Email, &u.Password)
+	var created int64
+	err := s.db.QueryRow(`SELECT id, email, password, created FROM users WHERE email = ?`, email).Scan(&u.ID, &u.Email, &u.Password, &created)
 	if errors.Is(err, sql.ErrNoRows) {
 		err = nil
 	}
+	u.Created = time.Unix(created, 0)
 	return u, err
 }
 
@@ -76,12 +79,13 @@ func (s *Store) AddSession(token string, user int64, expires, now time.Time) err
 // Session возвращает пустого User, если такой сессии нет или она кончилась.
 func (s *Store) Session(token string, now time.Time) (User, time.Time, error) {
 	var u User
-	var expires int64
-	err := s.db.QueryRow(`SELECT u.id, u.email, u.password, s.expires FROM sessions s JOIN users u ON u.id = s.user_id
-		WHERE s.token = ? AND s.expires > ?`, token, now.Unix()).Scan(&u.ID, &u.Email, &u.Password, &expires)
+	var created, expires int64
+	err := s.db.QueryRow(`SELECT u.id, u.email, u.password, u.created, s.expires FROM sessions s JOIN users u ON u.id = s.user_id
+		WHERE s.token = ? AND s.expires > ?`, token, now.Unix()).Scan(&u.ID, &u.Email, &u.Password, &created, &expires)
 	if errors.Is(err, sql.ErrNoRows) {
 		err = nil
 	}
+	u.Created = time.Unix(created, 0)
 	return u, time.Unix(expires, 0), err
 }
 

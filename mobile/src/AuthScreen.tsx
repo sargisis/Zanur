@@ -1,85 +1,152 @@
 import { useRef, useState } from 'react'
-import { Keyboard, KeyboardAvoidingView, ScrollView, StyleSheet, TextInput, type TextInputInstance } from 'react-native'
-import { SafeAreaView } from 'react-native-safe-area-context'
-import { login } from './api'
-import Picture from './Picture'
-import { font, useColors } from './theme'
+import { Keyboard, StyleSheet, View, type TextInputInstance } from 'react-native'
+import { getCourses, getHome, login, register, type Course, type HomeScene } from './api'
+import Cover from './Cover'
+import { Ink, Owner, Paper, PaperField, Seal } from './Paper'
+import { night, paper, Palette } from './theme'
 import { Button, Txt } from './ui'
+import { useKeyboard } from './useKeyboard'
 
-// Вход тем же аккаунтом, что и на сайте: прогресс общий.
+type Step = 'hello' | 'login' | 'register' | 'ready'
+
+// Гость: приветствие, вход или новый паспорт. Аккаунт общий с сайтом.
+// Марк и Львов вписаны сюда, как примеры на лендинге: курсы сервер отдаёт только после входа.
 export default function AuthScreen({ onDone }: { onDone: () => void }) {
-  const c = useColors()
+  const [step, setStep] = useState<Step>('hello')
+  return (
+    <Palette value={night}>
+      {step === 'hello' && (
+        <Cover image="station" part={0.73}>
+          <Txt kind="title">Одно чужое слово, и тебя раскроют</Txt>
+          <Txt color="muted">Учи язык внутри истории. Ты едешь под чужим именем, и все вокруг тебя проверяют.</Txt>
+          <Button title="Начать историю" onPress={() => setStep('register')} />
+          <Button kind="link" title="У меня есть паспорт" onPress={() => setStep('login')} />
+        </Cover>
+      )}
+      {(step === 'login' || step === 'register') && (
+        // key: при переходе между входом и регистрацией форма создаётся заново, без старых ошибок.
+        <Form key={step} isNew={step === 'register'} onStep={setStep} onDone={onDone} />
+      )}
+      {step === 'ready' && <Ready onDone={onDone} />}
+    </Palette>
+  )
+}
+
+type Wrong = { email?: string; password?: string }
+
+function Form({ isNew, onStep, onDone }: { isNew: boolean; onStep: (step: Step) => void; onDone: () => void }) {
+  const typing = useKeyboard()
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
   const [busy, setBusy] = useState(false)
-  const [error, setError] = useState('')
+  const [wrong, setWrong] = useState<Wrong>({})
   const second = useRef<TextInputInstance>(null)
 
   async function submit() {
     if (busy) return
-    if (!email.includes('@')) return setError('Напиши почту, например marko@example.com')
-    if (!password) return setError('Напиши пароль')
+    const now = check(email, password, isNew)
+    setWrong(now)
+    if (now.email || now.password) return
     Keyboard.dismiss()
     setBusy(true)
-    setError('')
     try {
-      await login(email.trim(), password)
-      onDone()
+      await (isNew ? register : login)(email.trim(), password)
+      if (isNew) onStep('ready')
+      else onDone()
     } catch (e) {
-      setError((e as Error).message)
+      // Про занятую почту говорим под почтой, остальное под паролем: он ближе к кнопке.
+      const text = (e as Error).message
+      setWrong(isNew && text.includes('почта') ? { email: text } : { password: text })
       setBusy(false)
     }
   }
 
-  const field = [s.field, { color: c.ink, backgroundColor: c.surface, borderColor: c.line }]
   return (
-    <SafeAreaView style={[s.screen, { backgroundColor: c.bg }]}>
-      <KeyboardAvoidingView behavior="padding" style={s.screen}>
-        <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={s.content}>
-          <Picture course="uk-ru" image="station" style={s.picture} />
-          <Txt kind="title">С возвращением</Txt>
-          <Txt color="muted">История ждёт там, где ты остановился.</Txt>
-          <TextInput
-            style={field}
-            placeholder="Почта"
-            placeholderTextColor={c.muted}
-            accessibilityLabel="Почта"
-            keyboardType="email-address"
-            autoComplete="email"
-            autoCapitalize="none"
-            autoCorrect={false}
-            returnKeyType="next"
-            submitBehavior="submit"
-            onSubmitEditing={() => second.current?.focus()}
-            value={email}
-            onChangeText={setEmail}
-          />
-          <TextInput
-            ref={second}
-            style={field}
-            placeholder="Пароль"
-            placeholderTextColor={c.muted}
-            accessibilityLabel="Пароль"
-            secureTextEntry
-            autoComplete="current-password"
-            returnKeyType="go"
-            onSubmitEditing={submit}
-            value={password}
-            onChangeText={setPassword}
-          />
-          {error !== '' && <Txt color="bad" accessibilityRole="alert">{error}</Txt>}
-          <Button title="Войти" disabled={busy} onPress={submit} />
-          <Txt kind="small" color="muted" style={s.note}>Аккаунт создаётся на сайте.</Txt>
-        </ScrollView>
-      </KeyboardAvoidingView>
-    </SafeAreaView>
+    <Cover live={isNew} image={isNew ? 'train' : 'station'} part={isNew ? 0.36 : 0.43} onBack={() => onStep('hello')}>
+      <View>
+        <Txt kind="title">{isNew ? 'Оформи паспорт' : 'С возвращением'}</Txt>
+        {!typing && <Txt>{isNew ? 'В нём сохранятся история и слова.' : 'История ждёт там, где ты остановился.'}</Txt>}
+      </View>
+      <Paper>
+        {isNew && !typing && <Owner course="uk-ru" label="Имя в истории" name="Марк" note="Едет во Львов" />}
+        <PaperField
+          label="Почта"
+          placeholder="you@example.com"
+          error={wrong.email}
+          keyboardType="email-address"
+          autoComplete="email"
+          returnKeyType="next"
+          submitBehavior="submit"
+          onSubmitEditing={() => second.current?.focus()}
+          value={email}
+          onChangeText={setEmail}
+        />
+        <PaperField
+          ref={second}
+          label="Пароль"
+          placeholder={isNew ? 'Придумай пароль' : 'Твой пароль'}
+          error={wrong.password}
+          note={isNew ? 'Не короче 8 символов' : undefined}
+          secureTextEntry
+          autoComplete={isNew ? 'new-password' : 'current-password'}
+          returnKeyType="go"
+          onSubmitEditing={submit}
+          value={password}
+          onChangeText={setPassword}
+        />
+      </Paper>
+      <View style={s.grow} />
+      <Button title={isNew ? 'Создать паспорт' : 'Войти'} disabled={busy} onPress={submit} />
+      {!typing && (
+        <Button kind="link" title={isNew ? 'Уже есть? Войти' : 'Оформить новый паспорт'} disabled={busy} onPress={() => onStep(isNew ? 'login' : 'register')} />
+      )}
+    </Cover>
+  )
+}
+
+// То же проверяет и сервер.
+function check(email: string, password: string, isNew: boolean): Wrong {
+  return {
+    email: email.includes('@') ? undefined : 'Напиши почту, например marko@example.com',
+    password: !password ? 'Напиши пароль' : isNew && [...password].length < 8 ? 'Коротко: нужно хотя бы 8 символов' : undefined,
+  }
+}
+
+// Паспорт готов. Курс и первая сцена уже доступны: человек вошёл. Не загрузились - покажем без билета.
+function Ready({ onDone }: { onDone: () => void }) {
+  const [trip, setTrip] = useState<{ course: Course; first: HomeScene }>()
+  const asked = useRef(false)
+  if (!asked.current) {
+    asked.current = true
+    getCourses()
+      .then(async ([course]) => setTrip({ course, first: (await getHome(course.id)).scenes[0] }))
+      .catch(() => {})
+  }
+  return (
+    <Cover live image="train" part={0.51}>
+      <View>
+        <Txt kind="title">Паспорт готов</Txt>
+        <Txt>Запомни: для всех вокруг ты Марк.</Txt>
+      </View>
+      <Paper>
+        <Owner course="uk-ru" label="Имя в истории" name="Марк" note="Едет во Львов">
+          <View style={s.accepted}><Seal text="Принят" color={paper.red} size={20} turn={-9} /></View>
+        </Owner>
+      </Paper>
+      {trip && (
+        <View style={s.ticket}>
+          <Ink kind="name">{trip.first.title}</Ink>
+          <Ink>{trip.first.teaser}</Ink>
+        </View>
+      )}
+      <View style={s.grow} />
+      <Button title="В путь" onPress={onDone} />
+    </Cover>
   )
 }
 
 const s = StyleSheet.create({
-  screen: { flex: 1 },
-  content: { gap: 14, paddingHorizontal: 20, paddingBottom: 20 },
-  picture: { height: 240, marginHorizontal: -20 },
-  field: { fontFamily: font.text, fontSize: 17, minHeight: 56, paddingHorizontal: 18, borderWidth: 2, borderRadius: 14 },
-  note: { textAlign: 'center' },
+  grow: { flexGrow: 1, maxHeight: 84 },
+  accepted: { alignSelf: 'flex-end' },
+  ticket: { paddingHorizontal: 20, paddingVertical: 14, borderRadius: 16, backgroundColor: night.accent },
 })

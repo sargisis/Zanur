@@ -295,6 +295,40 @@ func TestHomeAndOwnName(t *testing.T) {
 	}
 }
 
+// Словарь и главная телефона: слова появляются после сцены, а рисунок закрытой станции не выдаём.
+func TestWordsAndHome(t *testing.T) {
+	c := newClient(t)
+	if words := call[[]wordView](c, "GET", "/uk-ru/words", ""); len(words) != 0 {
+		t.Errorf("слова до первой сцены: %+v", words)
+	}
+	h := call[homeView](c, "GET", "/uk-ru/home", "")
+	if h.Scenes[0].Image != "train" || h.Scenes[0].Chapter != 1 || h.Scenes[1].Image != "" {
+		t.Errorf("первая и закрытая станции: %+v", h.Scenes[:2])
+	}
+	for {
+		v := call[sceneView](c, "GET", "/uk-ru/scenes/s0", "")
+		if v.Line == nil {
+			break
+		}
+		call[map[string]string](c, "POST", "/uk-ru/scenes/s0/reveal", answer(v.Line.ID, ""))
+	}
+	words := call[[]wordView](c, "GET", "/uk-ru/words", "")
+	if len(words) == 0 || words[0].Text == "" || words[0].Scene != "s0" || words[0].Image != "train" || words[0].Phrase == "" || words[0].Hard {
+		t.Fatalf("слова после сцены: %+v", words)
+	}
+	h = call[homeView](c, "GET", "/uk-ru/home", "")
+	if len(h.Next) != 3 || h.Next[0] != words[0].Translation {
+		t.Errorf("что повторить: %v", h.Next)
+	}
+	// Открыл ответ - слово трудное и вернётся позже.
+	r := call[reviewView](c, "GET", "/uk-ru/review", "")
+	v := call[answerView](c, "POST", "/uk-ru/review/reveal", answer(r.Card.Word, ""))
+	words = call[[]wordView](c, "GET", "/uk-ru/words", "")
+	if !words[0].Hard || words[0].Due != v.Due || v.Due <= c.now.Unix() {
+		t.Errorf("после «Не помню»: %+v, вернётся %d", words[0], v.Due)
+	}
+}
+
 // Каждую сцену настоящего курса можно пройти до конца, слова попадают в повторение.
 func TestWalkRealScenes(t *testing.T) {
 	c := newClient(t)
@@ -644,7 +678,7 @@ func TestLineStages(t *testing.T) {
 	if l := call[reviewView](c, "GET", "/en-ru/review", "").Line; l == nil || l.Failed {
 		t.Errorf("неузнанный ответ без подсказки - не ошибка: %+v", l)
 	}
-	if v := call[map[string]string](c, "POST", "/en-ru/review/lines/reveal", answer("s0_01", "")); v["answer"] != "Some bread" {
+	if v := call[answerView](c, "POST", "/en-ru/review/lines/reveal", answer("s0_01", "")); v.Answer != "Some bread" || v.Due <= c.now.Unix() {
 		t.Errorf("показать ответ: %v", v)
 	}
 	wait("free", "", "") // без последствий
@@ -671,14 +705,14 @@ func TestFirstTryStartsFromSituation(t *testing.T) {
 		if r.Card == nil {
 			break
 		}
-		call[map[string]string](c, "POST", "/uk-ru/review/reveal", answer(r.Card.Word, ""))
+		call[answerView](c, "POST", "/uk-ru/review/reveal", answer(r.Card.Word, ""))
 	}
 	for _, want := range []struct{ id, stage string }{{"s0_01", "situation"}, {"s0_02", "translation"}} {
 		l := call[reviewView](c, "GET", "/uk-ru/review", "").Line
 		if l == nil || l.ID != want.id || l.Stage != want.stage {
 			t.Fatalf("ждали %v, получили %+v", want, l)
 		}
-		call[map[string]string](c, "POST", "/uk-ru/review/lines/reveal", answer(l.ID, ""))
+		call[answerView](c, "POST", "/uk-ru/review/lines/reveal", answer(l.ID, ""))
 	}
 	if r := call[reviewView](c, "GET", "/uk-ru/review", ""); r.Left != 0 {
 		t.Errorf("осталось лишнее: %+v", r.Line)

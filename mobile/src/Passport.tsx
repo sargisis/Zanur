@@ -1,8 +1,7 @@
 import { useEffect, useRef } from 'react'
-import { Animated, Easing, StyleSheet, View } from 'react-native'
-import type { Course } from './api'
-import Picture from './Picture'
-import { font } from './theme'
+import { Animated, Easing, Image, StyleSheet, View } from 'react-native'
+import { fileUrl, type Course } from './api'
+import { font, paper } from './theme'
 import { Txt } from './ui'
 
 type Props = { course: Course; scene: string; believed: boolean; home: boolean; name?: string }
@@ -24,7 +23,7 @@ export default function Passport({ course, scene, believed, home, name }: Props)
   }
   return (
     <View style={s.passport}>
-      <Picture course={course.id} image={hero.portrait} style={s.portrait} />
+      <Image source={{ uri: fileUrl(course.id, 'hero.png') }} style={s.portrait} />
       <View style={s.text}>
         {name ? <Txt kind="small" style={[s.paper, s.crossed]}>{hero.name}</Txt> : <Txt style={s.name}>{hero.name}</Txt>}
         {name ? <Txt style={s.name} numberOfLines={1}>{name}</Txt> : <Txt kind="small" style={s.paper}>{hero.job}</Txt>}
@@ -39,13 +38,13 @@ export default function Passport({ course, scene, believed, home, name }: Props)
 }
 
 const s = StyleSheet.create({
-  passport: { flexDirection: 'row', gap: 16, minHeight: 124, padding: 12, overflow: 'hidden', backgroundColor: '#fff3da', borderWidth: 7, borderColor: '#8e2418', borderRadius: 12 },
+  passport: { flexDirection: 'row', gap: 16, minHeight: 124, padding: 12, overflow: 'hidden', backgroundColor: paper.back, borderWidth: 6, borderColor: paper.edge, borderRadius: 20 },
   portrait: { width: 70, height: 86, borderRadius: 6 },
   text: { flex: 1 },
   paper: { color: '#55608a' },
   crossed: { textDecorationLine: 'line-through' },
-  name: { fontFamily: font.title, fontSize: 26, lineHeight: 36, color: '#1b2340' },
+  name: { fontFamily: font.heading, fontSize: 26, lineHeight: 36, color: '#1b2340' },
   stamp: { position: 'absolute', right: 8, bottom: 14, paddingHorizontal: 12, paddingVertical: 4, alignItems: 'center', borderWidth: 4, borderRadius: 9 },
-  stampName: { fontFamily: font.title, fontSize: 16, lineHeight: 23 },
+  stampName: { fontFamily: font.heading, fontSize: 16, lineHeight: 23 },
   stampNote: { fontFamily: font.bold, fontSize: 10, lineHeight: 13 },
 })

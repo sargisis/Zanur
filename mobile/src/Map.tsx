@@ -83,7 +83,7 @@ function page(svg: string, home: Home, current: HomeScene | undefined, ride: boo
 const css = `
 * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
 html, body { margin: 0; height: 100%; overflow: hidden; background: #1b2455; font: 15px/1.3 -apple-system, Roboto, sans-serif; -webkit-user-select: none; user-select: none; }
-.map { height: 100%; overflow: hidden auto; overscroll-behavior: contain; scrollbar-width: none; }
+.map { height: 100%; padding-bottom: 110px; overflow: hidden auto; overscroll-behavior: contain; scrollbar-width: none; }
 .map::-webkit-scrollbar { display: none; }
 .world { --w: max(100vw, min(235vw, 907px)); position: relative; left: clamp(100vw - var(--w), 50vw - var(--w) * var(--middle), 0px); width: var(--w); aspect-ratio: 1440 / 2500; }
 .world > svg { display: block; width: 100%; }
@@ -108,7 +108,7 @@ data.open.forEach(function (id) {
 })
 var fog = find('[data-fog]')
 if (fog) fog.style.transform = 'translateY(' + data.fog + 'px)'
-function look() { map.scrollTop = data.y * world.offsetHeight - map.clientHeight * 0.57 }
+function look() { map.scrollTop = data.y * world.offsetHeight - map.clientHeight * 0.5 }
 look()
 addEventListener('resize', look)
 
