@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
+	"net/netip"
 	"os"
 	"strings"
 	"testing"
@@ -269,4 +270,33 @@ func TestDeleteAttempts(t *testing.T) {
 	}
 	c.want(429, "POST", "/api/account/delete", account("", "длинный пароль"))
 	(&client{t: t, h: c.h}).want(429, "POST", "/api/login", account("test@example.com", "длинный пароль"))
+}
+
+func TestBehindProxy(t *testing.T) {
+	var got string
+	h := BehindProxy(netip.MustParseAddr("127.0.0.1"), http.HandlerFunc(func(_ http.ResponseWriter, r *http.Request) { got = address(r) }))
+	for _, c := range []struct {
+		name, remote string
+		forwarded    []string
+		want         string
+	}{
+		{"прокси назвал человека", "127.0.0.1:5000", []string{"203.0.113.7"}, "203.0.113.7"},
+		{"человек приписал себе чужой адрес", "127.0.0.1:5000", []string{"1.1.1.1, 203.0.113.7"}, "203.0.113.7"},
+		{"два заголовка", "127.0.0.1:5000", []string{"1.1.1.1", "203.0.113.7"}, "203.0.113.7"},
+		{"пришёл мимо прокси", "198.51.100.9:5000", []string{"1.1.1.1"}, "198.51.100.9"},
+		{"заголовка нет", "127.0.0.1:5000", nil, "127.0.0.1"},
+		{"в заголовке мусор", "127.0.0.1:5000", []string{"привет"}, "127.0.0.1"},
+		{"IPv6", "[::1]:5000", []string{"203.0.113.7"}, "::1"},
+		{"человек на IPv6", "127.0.0.1:5000", []string{"2001:db8::1"}, "2001:db8::1"},
+	} {
+		r := httptest.NewRequest("GET", "/", nil)
+		r.RemoteAddr = c.remote
+		for _, v := range c.forwarded {
+			r.Header.Add("X-Forwarded-For", v)
+		}
+		h.ServeHTTP(httptest.NewRecorder(), r)
+		if got != c.want {
+			t.Errorf("%s: %s, ждали %s", c.name, got, c.want)
+		}
+	}
 }

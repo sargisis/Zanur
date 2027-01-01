@@ -66,6 +66,7 @@ export default function Settings({ course, user, onHome, onLogout, onDelete }: P
           Выйти из аккаунта
         </button>
         <button className="link faint" onClick={onDelete}>Удалить аккаунт</button>
+        <a className="faint" href="/licenses.txt" target="_blank">Лицензии</a>
       </div>
     </main>
   )

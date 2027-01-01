@@ -255,7 +255,23 @@ func isLocal(host string) bool {
 	return host == "localhost" || err == nil && (ip.IsLoopback() || ip.IsPrivate())
 }
 
-// address - откуда пришёл запрос. За прокси здесь будет адрес прокси, это надо учесть при публикации.
+// BehindProxy подставляет настоящий адрес человека, когда запрос передал наш прокси: иначе все были бы на одном адресе
+// и делили бы один предел попыток. Чужим заголовкам не верим: их может написать кто угодно.
+func BehindProxy(proxy netip.Addr, next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if from, err := netip.ParseAddrPort(r.RemoteAddr); err == nil && from.Addr().Unmap() == proxy.Unmap() {
+			// Прокси дописывает адрес в конец. Всё, что левее, мог прислать сам человек.
+			list := strings.Split(strings.Join(r.Header.Values("X-Forwarded-For"), ","), ",")
+			if ip, err := netip.ParseAddr(strings.TrimSpace(list[len(list)-1])); err == nil {
+				r = r.WithContext(r.Context()) // копия: чужой запрос не меняем
+				r.RemoteAddr = netip.AddrPortFrom(ip.Unmap(), 0).String()
+			}
+		}
+		next.ServeHTTP(w, r)
+	})
+}
+
+// address - откуда пришёл запрос. За прокси настоящий адрес подставляет BehindProxy.
 func address(r *http.Request) string {
 	host, _, err := net.SplitHostPort(r.RemoteAddr)
 	if err != nil {

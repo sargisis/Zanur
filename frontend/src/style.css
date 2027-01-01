@@ -155,6 +155,7 @@ button.stop::before { content: ''; position: absolute; bottom: 100%; left: 50%; 
 .delete { flex: 1; display: flex; flex-direction: column; gap: 16px; }
 @media (min-width: 900px) { .delete { flex: none; } }
 button.faint { color: var(--muted); font-weight: 400; }
+a.faint { color: var(--muted); font-weight: 400; text-align: center; padding: 8px; }
 
 /* Загрузка: логотип проступает, только если ждать пришлось дольше 0,3 секунды. */
 .wait .logo { font: 600 36px Oswald, 'Arial Narrow', sans-serif; animation: appear-late 0.3s 0.3s both; }
