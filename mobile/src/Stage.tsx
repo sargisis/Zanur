@@ -1,7 +1,7 @@
 import { StatusBar } from 'expo-status-bar'
 import type { ReactNode, Ref } from 'react'
 import { KeyboardAvoidingView, ScrollView, StyleSheet, View, useWindowDimensions, type ScrollViewInstance } from 'react-native'
-import { useSafeAreaInsets } from 'react-native-safe-area-context'
+import { useEdge } from './edge'
 import Picture from './Picture'
 import { night, Palette, useColors } from './theme'
 import { Round, Steps } from './ui'
@@ -23,7 +23,7 @@ type Props = {
 // прокручивается только лист. Пока открыта клавиатура, рисунок ниже.
 export default function Stage({ course, image, live, level, done, total, onClose, scroll, children }: Props) {
   const c = useColors()
-  const edge = useSafeAreaInsets()
+  const edge = useEdge(c.bg)
   const { height } = useWindowDimensions()
   const typing = useKeyboard()
   const picture = edge.top + (typing ? 110 : Math.min(300, height * 0.31))

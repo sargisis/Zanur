@@ -1,7 +1,7 @@
 import { Pressable, StyleSheet, View } from 'react-native'
-import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { getHome, type Course, type User } from './api'
 import { Problem } from './Cover'
+import { useEdge } from './edge'
 import Home from './Home'
 import { Icon, type IconName } from './icons'
 import MapTab from './MapTab'
@@ -33,7 +33,7 @@ type Props = {
 // Четыре вкладки и меню под ними. Прогресс загружаем один раз на всех: вкладки переключаются сразу.
 export default function Tabs({ course, user, tab, passed, onTab, onScene, onReview, onSettings }: Props) {
   const c = useColors()
-  const edge = useSafeAreaInsets()
+  const edge = useEdge(c.surface)
   const { data: home, error, reload } = useLoad(() => getHome(course.id), course.id)
 
   if (error) return <Problem error={error} onRetry={reload} />

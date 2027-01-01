@@ -114,7 +114,7 @@ button.stop::before { content: ''; position: absolute; bottom: 100%; left: 50%; 
 .stop-card { grid-area: 2 / 1; z-index: 1; display: grid; gap: 12px; margin-top: -20px; padding: 18px 20px 12px; background: var(--surface); border-radius: 20px 20px 0 0; }
 .stop-card h2 { font-size: 36px; font-weight: 600; }
 .stop-card .steps { flex: none; }
-.quiet.quiet { justify-self: end; min-height: 44px; margin-top: -8px; padding-right: 0; color: var(--muted); font-size: 15px; font-weight: 400; }
+.quiet.quiet { min-height: 44px; padding-right: 0; color: var(--muted); font-size: 15px; font-weight: 400; }
 .stop-card .row .link { padding-right: 0; }
 
 /* Широкое окно: карта на весь экран, карточка в левом нижнем углу, станции правее неё. */
@@ -156,6 +156,11 @@ button.stop::before { content: ''; position: absolute; bottom: 100%; left: 50%; 
 @media (min-width: 900px) { .delete { flex: none; } }
 button.faint { color: var(--muted); font-weight: 400; }
 a.faint { color: var(--muted); font-weight: 400; text-align: center; padding: 8px; }
+
+/* Версия для телефона живёт по /app/, на компьютере ссылка на неё не нужна. */
+.to-app { display: none; }
+@media (max-width: 640px) and (pointer: coarse) { .to-app { display: block; margin-right: auto; padding: 10px 0; } }
+.foot { justify-content: flex-end; margin-top: -8px; }
 
 /* Загрузка: логотип проступает, только если ждать пришлось дольше 0,3 секунды. */
 .wait .logo { font: 600 36px Oswald, 'Arial Narrow', sans-serif; animation: appear-late 0.3s 0.3s both; }

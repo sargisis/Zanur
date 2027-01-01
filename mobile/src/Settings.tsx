@@ -2,6 +2,7 @@ import { useState } from 'react'
 import { ScrollView, StyleSheet, View } from 'react-native'
 import { SafeAreaView } from 'react-native-safe-area-context'
 import { chooseForm, type Course, type User } from './api'
+import { useEdge } from './edge'
 import { recall, remember } from './memory'
 import { useColorScheme } from './scheme'
 import { chooseTheme, useColors } from './theme'
@@ -37,6 +38,7 @@ export default function Settings({ course, user, onBack, onForm, onLogout, onDel
     }
   }
 
+  useEdge(c.bg)
   const list = [s.list, { backgroundColor: c.surface }]
   return (
     <SafeAreaView style={[s.screen, { backgroundColor: c.bg }]}>

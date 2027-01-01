@@ -1,7 +1,7 @@
 import { StatusBar } from 'expo-status-bar'
 import type { ReactNode } from 'react'
 import { Image, KeyboardAvoidingView, Platform, ScrollView, StyleSheet, View, useWindowDimensions, type ImageSourcePropType } from 'react-native'
-import { useSafeAreaInsets } from 'react-native-safe-area-context'
+import { useEdge } from './edge'
 import { ApiError } from './api'
 import Picture from './Picture'
 import { night, Palette, useColors } from './theme'
@@ -22,7 +22,7 @@ type Props = {
 // Экран с большим рисунком сверху: вход, главная, удаление, обрыв связи.
 export default function Cover({ course = 'uk-ru', image, file, live, part = 0.6, menu, onBack, children }: Props) {
   const c = useColors()
-  const edge = useSafeAreaInsets()
+  const edge = useEdge(menu ? undefined : c.bg)
   const { height } = useWindowDimensions()
   const typing = useKeyboard()
   const size = { height: Math.round(height * part) }

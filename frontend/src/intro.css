@@ -12,6 +12,7 @@
 .intro-text { position: absolute; inset: auto 0 0; display: grid; gap: 12px; padding: 0 20px 20px; }
 .intro-text h1 { font-size: 40px; font-weight: 600; }
 .intro-text p { color: #dce3fa; }
+.intro-text .to-app { margin: 0; text-align: center; color: #ffd79a; }
 .intro-text .button { margin-top: 8px; color: #0b1030; background: #ffd79a; }
 .intro-skip { position: absolute; right: 12px; bottom: 12px; min-height: 44px; font-size: 15px; font-weight: 400; color: #dce3fa; background: none; }
 .opening :focus-visible { outline-color: #fff; }
@@ -65,7 +66,7 @@
 .intro-text > * { animation-name: appear, rise; animation-duration: 0.6s, 0.7s; animation-timing-function: ease-out, cubic-bezier(0.2, 0, 0.1, 1); }
 .intro-text h1 { animation-delay: 4.7s; }
 .intro-text p { animation-delay: 5.05s; }
-.intro-text .button { animation-delay: 5.35s; }
+.intro-text .button, .intro-text .to-app { animation-delay: 5.35s; }
 .intro-skip { animation: skip var(--time) linear both; }
 
 .opening.loading * { animation-play-state: paused; }

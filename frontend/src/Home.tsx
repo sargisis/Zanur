@@ -66,7 +66,10 @@ export default function Home({ course, passed, onScene, onReview, onSettings }: 
             <button className="link" onClick={onReview}>Повторить</button>
           </div>
         )}
-        <button className="link quiet" onClick={onSettings}>Настройки</button>
+        <div className="row foot">
+          <a className="to-app" href="/app/">Открыть приложение</a>
+          <button className="link quiet" onClick={onSettings}>Настройки</button>
+        </div>
       </section>
 
       <Map course={course} home={home} current={current} ride={ride} onScene={onScene} />

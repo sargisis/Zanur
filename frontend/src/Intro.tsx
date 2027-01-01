@@ -58,6 +58,7 @@ export default function Intro() {
           поверили.
         </p>
         <a className="button" href="#register">Начать историю</a>
+        <a className="to-app" href="/app/">Открыть приложение</a>
       </div>
       {/* Палец и клавиши заканчивают заставку сами, а программа чтения с экрана присылает только click. */}
       {stage !== 'ended' && <button className="intro-skip" onClick={finish}>Пропустить</button>}

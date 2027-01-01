@@ -3,6 +3,7 @@ import { Image, Modal, Pressable, ScrollView, StyleSheet, View } from 'react-nat
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { fileUrl, getWords, type Course, type Home, type KnownWord } from './api'
 import Cover, { Problem } from './Cover'
+import { useEdge } from './edge'
 import { useColors } from './theme'
 import { Button, Card, Loading, Segments, Txt } from './ui'
 import { useLoad } from './useLoad'
@@ -74,7 +75,7 @@ export default function WordsTab({ course, home, onReview, onHome }: Props) {
 
 function WordSheet({ course, word, onClose }: { course: Course; word: KnownWord; onClose: () => void }) {
   const c = useColors()
-  const edge = useSafeAreaInsets()
+  const edge = useEdge(c.surface)
   return (
     <Modal transparent animationType="slide" onRequestClose={onClose}>
       <Pressable accessibilityLabel="Закрыть" onPress={onClose} style={s.shade} />
