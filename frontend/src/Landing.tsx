@@ -1,29 +1,15 @@
 import { picture } from './api'
 import Fact from './Fact'
+import Intro from './Intro'
 
-// Страница для гостя. Ссылки #register и #login открывают форму, за это отвечает App.
+// Страница для гостя, всегда тёмная. Ссылки #register и #login открывают форму, за это отвечает App.
 // Примеры взяты из первого курса: список курсов сервер отдаёт только после входа.
 export default function Landing() {
   return (
     <main className="landing">
-      <header className="row">
-        <span className="logo">Zanur</span>
-        <a href="#login">Войти</a>
-      </header>
+      <Intro />
 
-      <section className="half">
-        <img src={picture('uk-ru', 'station')} alt="" />
-        <div className="half-text">
-          <h1>Одно чужое слово - и тебя раскроют</h1>
-          <p>
-            Zanur учит языкам через истории. Ты приезжаешь в чужую страну под чужим именем и отвечаешь незнакомцам
-            так, чтобы тебе поверили.
-          </p>
-          <Start />
-        </div>
-      </section>
-
-      <section className="pair white">
+      <section className="pair">
         <div>
           <h2>Похожие слова врут</h2>
           <p>
@@ -44,7 +30,7 @@ export default function Landing() {
         </div>
       </section>
 
-      <section className="pair">
+      <section className="pair turned">
         <div>
           <h2>Слово вернётся, когда ты начнёшь его забывать</h2>
           <p>Лёгкие слова приходят реже, трудные чаще. Одна сцена и повторение занимают минут десять.</p>
@@ -56,12 +42,12 @@ export default function Landing() {
         </dl>
       </section>
 
-      <section className="half night">
+      <section className="half">
         <img src={picture('uk-ru', 'train')} alt="" />
         <div className="half-text">
           <h2>Поезд уже идёт. В купе кто-то есть</h2>
           <p>Первая история украинская: ночной поезд во Львов. Другие языки появятся позже.</p>
-          <Start />
+          <a className="button" href="#register">Начать историю</a>
         </div>
       </section>
 
@@ -69,5 +55,3 @@ export default function Landing() {
     </main>
   )
 }
-
-const Start = () => <a className="button" href="#register">Начать историю</a>
