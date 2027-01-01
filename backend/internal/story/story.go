@@ -25,11 +25,20 @@ type Course struct {
 	About    string             `json:"about"`
 	Keys     []string           `json:"keys"`  // буквы, которых нет на родной раскладке
 	Voice    string             `json:"voice"` // модель распознавания речи: файл в frontend/public/voice без .bin. Может не быть
+	Hero     Hero               `json:"hero"`
 	Foreign  check.ForeignRules `json:"foreign"`
 	Words    map[string]Word    `json:"words"`
 	Sounds   []Sound            `json:"sounds"` // подсказки по произношению, важные первыми
 	SceneIDs []string           `json:"scenes"`
 	Scenes   []*Scene           `json:"-"`
+}
+
+// Hero - чужие документы, под которыми живёт человек. Их показывает итог сцены.
+type Hero struct {
+	Name     string `json:"name"`
+	Job      string `json:"job"`
+	City     string `json:"city"`
+	Portrait string `json:"portrait"` // имя файла в frontend/public/scenes/<курс> без .svg
 }
 
 // Sound - трудный звук: что делать языком, губами и горлом.
@@ -56,6 +65,8 @@ type Scene struct {
 	Live   bool   `json:"live"`  // у рисунка есть живая версия, <image>.live.svg
 	Intro  string `json:"intro"`
 	Ending string `json:"ending"`
+	// Believed - последняя фраза персонажа, если он поверил. Звучит перед развязкой.
+	Believed Reaction `json:"believed"`
 	// Итог сцены: что человек теперь умеет (продолжает «Теперь ты можешь...») и задание вне приложения.
 	Skills   string `json:"skills"`
 	Practice string `json:"practice"`
@@ -352,6 +363,10 @@ func validate(c *Course) error {
 	}
 
 	required("pack.json", map[string]string{"target": c.Target, "native": c.Native, "name": c.Name, "about": c.About})
+	required("pack.json, hero", map[string]string{"name": c.Hero.Name, "job": c.Hero.Job, "city": c.Hero.City})
+	if !imageName.MatchString(c.Hero.Portrait) {
+		bad("pack.json: portrait %q - нужно имя файла без пути и .svg", c.Hero.Portrait)
+	}
 	if c.Voice != "" && !imageName.MatchString(c.Voice) {
 		bad("pack.json: voice %q должно быть именем файла без пути и расширения", c.Voice)
 	}
@@ -390,6 +405,7 @@ func validate(c *Course) error {
 		}
 		seenScene[s.ID] = true
 		required("сцена "+s.ID, map[string]string{"title": s.Title, "intro": s.Intro, "ending": s.Ending, "skills": s.Skills, "practice": s.Practice})
+		required("сцена "+s.ID+", believed", map[string]string{"npc": s.Believed.NPC, "npcTranslation": s.Believed.NPCTranslation})
 		if !imageName.MatchString(s.Image) {
 			bad("сцена %s: image %q - нужно имя файла без пути и .svg", s.ID, s.Image)
 		}

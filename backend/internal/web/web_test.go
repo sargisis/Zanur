@@ -92,6 +92,9 @@ func TestSecondCourse(t *testing.T) {
 		t.Fatalf("курсов %d", len(list))
 	} else {
 		for _, v := range list {
+			if v.Hero.Name == "" || v.Hero.Portrait == "" {
+				t.Errorf("курс %s: герой %+v", v.ID, v.Hero)
+			}
 			if (v.Voice != "") != (v.ID == "uk-ru") {
 				t.Errorf("курс %s: голос %q", v.ID, v.Voice)
 			}
@@ -157,7 +160,7 @@ func TestWalkRealScenes(t *testing.T) {
 				call[answerView](c, "POST", base+"/answer", answer(l.ID, l.Accept[0]))
 			}
 			v := call[sceneView](c, "GET", base, "")
-			if !v.Finished || v.Skills != sc.Skills || v.Practice != sc.Practice || v.Live != sc.Live {
+			if !v.Finished || v.Skills != sc.Skills || v.Practice != sc.Practice || v.Live != sc.Live || v.Believed == nil || *v.Believed != sc.Believed {
 				t.Errorf("%s: нет итога: %+v", base, v)
 			}
 			if last := n == len(course.Scenes)-1; last != (v.Next == nil) || !last && v.Next.ID != course.Scenes[n+1].ID {
@@ -207,7 +210,7 @@ func TestTilesAreShuffled(t *testing.T) {
 func TestAnswersDoNotLeak(t *testing.T) {
 	c := newClient(t)
 	_, body := c.raw("GET", "/en-ru/scenes/s0", "")
-	for _, secret := range []string{"Some bread", "accept", "traps", "extraTiles", "это имя", "skills", "practice"} {
+	for _, secret := range []string{"Some bread", "accept", "traps", "extraTiles", "это имя", "skills", "practice", "believed", "I trust you"} {
 		if strings.Contains(body, secret) {
 			t.Errorf("в сцене видно %q: %s", secret, body)
 		}
@@ -346,8 +349,8 @@ func TestSuspicionInScene(t *testing.T) {
 	if v := say("s0_01", "bread"); v.Suspicion != 4 {
 		t.Errorf("верно не с первой попытки: %+v", v)
 	}
-	if s := scene(); !s.Finished {
-		t.Errorf("история оборвалась: %+v", s)
+	if s := scene(); !s.Finished || s.Ending == "" || s.Believed != nil {
+		t.Errorf("с полной шкалой история закончилась не так: %+v", s)
 	}
 
 	call[struct{}](c, "POST", base+"/restart", "")

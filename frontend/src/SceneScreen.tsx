@@ -3,11 +3,18 @@ import { getScene, picture, restartScene, type Checked, type Course } from './ap
 import AnswerForm from './AnswerForm'
 import Header from './Header'
 import LiveScene from './LiveScene'
+import Passport from './Passport'
 import Problem from './Problem'
 import Suspicion from './Suspicion'
 import { useLoad } from './useLoad'
 
 type Props = { course: Course; id: string; onScene: (id: string) => void; onHome: () => void }
+
+// Enter сразу ведёт дальше, но экран остаётся наверху: там лицо и паспорт, а кнопка на телефоне ниже.
+function focusButton(button: HTMLButtonElement | null) {
+  button?.focus({ preventScroll: true })
+  if (button) scrollTo(0, 0)
+}
 
 export default function SceneScreen({ course, id, onScene, onHome }: Props) {
   const { data: scene, error, reload } = useLoad(() => getScene(course.id, id), course.id + id)
@@ -27,7 +34,8 @@ export default function SceneScreen({ course, id, onScene, onHome }: Props) {
   }
 
   const line = scene.line
-  const level = checked?.suspicion ?? scene.suspicion
+  // Поверили - персонаж улыбается: это лицо первого деления.
+  const level = scene.believed ? 1 : (checked?.suspicion ?? scene.suspicion)
   const nextScene = scene.next
   // После ловушки персонаж говорит своё, а не повторяет вопрос.
   const says = checked?.reaction ?? line
@@ -82,6 +90,16 @@ export default function SceneScreen({ course, id, onScene, onHome }: Props) {
       ) : (
         <div className="content">
           <h1>{scene.title}</h1>
+          <Passport course={course} scene={scene.title} believed={!!scene.believed} />
+          {scene.believed && (
+            <section className="npc-line">
+              <p className="npc" lang={course.target}>{scene.believed.npc}</p>
+              <details>
+                <summary>Перевод</summary>
+                {scene.believed.npcTranslation}
+              </details>
+            </section>
+          )}
           <p>{scene.ending}</p>
           <section className="result good">
             <strong>Теперь ты можешь</strong>
@@ -93,9 +111,9 @@ export default function SceneScreen({ course, id, onScene, onHome }: Props) {
           </section>
           <div className="actions">
             {nextScene ? (
-              <button autoFocus onClick={() => onScene(nextScene.id)}>Следующая сцена: {nextScene.title}</button>
+              <button ref={focusButton} onClick={() => onScene(nextScene.id)}>Следующая сцена: {nextScene.title}</button>
             ) : (
-              <button autoFocus onClick={onHome}>На главную</button>
+              <button ref={focusButton} onClick={onHome}>На главную</button>
             )}
             <div className="links">
               {nextScene && <button className="link" onClick={onHome}>На главную</button>}

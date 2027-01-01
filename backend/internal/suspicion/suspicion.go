@@ -11,6 +11,7 @@ import (
 const (
 	FirstQuestion = 2 // раньше персонаж только удивляется, вопросов не задаёт
 	Max           = 4 // шкала полная
+	believed      = 1 // с таким подозрением в конце сцены герою ещё верят
 	afterMax      = 2 // столько остаётся, если на полной шкале ответили на вопрос верно
 )
 
@@ -52,6 +53,9 @@ func (s State) After(v check.Verdict, questions []int) State {
 	}
 	return s
 }
+
+// Believed - поверили ли герою, если сцена закончилась в этом состоянии.
+func (s State) Believed() bool { return s.Level <= believed }
 
 // Revealed - состояние после «Показать ответ». Шкала не меняется, история идёт дальше.
 func (s State) Revealed() State { return s.leave() }

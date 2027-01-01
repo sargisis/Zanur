@@ -8,7 +8,11 @@ export type Course = {
   about: string
   keys: string[]
   voice: string // модель распознавания из public/voice, пусто - голоса нет
+  hero: Hero
 }
+
+// Чужие документы героя: их показывает итог сцены.
+export type Hero = { name: string; job: string; city: string; portrait: string }
 
 export type HomeScene = {
   id: string
@@ -44,6 +48,7 @@ export type Scene = {
   line?: Line
   // Дальше только у пройденной сцены.
   ending?: string
+  believed?: { npc: string; npcTranslation: string } // последняя фраза персонажа; нет - герою не поверили
   skills?: string // продолжение фразы «Теперь ты можешь...»
   practice?: string // задание вне приложения
   next?: { id: string; title: string } // у последней сцены нет

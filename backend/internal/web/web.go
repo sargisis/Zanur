@@ -112,13 +112,14 @@ func writeJSON(w http.ResponseWriter, code int, v any) {
 }
 
 type courseView struct {
-	ID     string   `json:"id"`
-	Target string   `json:"target"`
-	Native string   `json:"native"`
-	Name   string   `json:"name"`
-	About  string   `json:"about"`
-	Keys   []string `json:"keys"`
-	Voice  string   `json:"voice"` // модель распознавания речи, пусто - голоса у курса нет
+	ID     string     `json:"id"`
+	Target string     `json:"target"`
+	Native string     `json:"native"`
+	Name   string     `json:"name"`
+	About  string     `json:"about"`
+	Keys   []string   `json:"keys"`
+	Voice  string     `json:"voice"` // модель распознавания речи, пусто - голоса у курса нет
+	Hero   story.Hero `json:"hero"`
 }
 
 func (s *server) listCourses(w http.ResponseWriter, r *http.Request) (any, error) {
@@ -127,7 +128,7 @@ func (s *server) listCourses(w http.ResponseWriter, r *http.Request) (any, error
 	}
 	views := []courseView{}
 	for _, c := range s.courses {
-		views = append(views, courseView{c.ID, c.Target, c.Native, c.Name, c.About, append([]string{}, c.Keys...), c.Voice})
+		views = append(views, courseView{c.ID, c.Target, c.Native, c.Name, c.About, append([]string{}, c.Keys...), c.Voice, c.Hero})
 	}
 	return views, nil
 }
@@ -211,9 +212,10 @@ type sceneView struct {
 	Line      *lineView `json:"line,omitempty"`
 	Ending    string    `json:"ending,omitempty"`
 	// Итог, только после конца сцены: в нём бывают фразы из ответов.
-	Skills   string     `json:"skills,omitempty"`
-	Practice string     `json:"practice,omitempty"`
-	Next     *nextScene `json:"next,omitempty"` // у последней сцены нет
+	Skills   string          `json:"skills,omitempty"`
+	Believed *story.Reaction `json:"believed,omitempty"` // нет - герою не поверили
+	Practice string          `json:"practice,omitempty"`
+	Next     *nextScene      `json:"next,omitempty"` // у последней сцены нет
 }
 
 type nextScene struct {
@@ -230,6 +232,9 @@ func (s *lesson) scene(c *story.Course, r *http.Request) (any, error) {
 		Number: current(sc, p) + 1, Total: len(sc.Lines), Finished: p.Finished, Suspicion: p.Level}
 	if p.Finished {
 		v.Ending, v.Skills, v.Practice = sc.Ending, sc.Skills, sc.Practice
+		if p.Believed() {
+			v.Believed = &sc.Believed
+		}
 		if i := slices.Index(c.Scenes, sc) + 1; i < len(c.Scenes) {
 			v.Next = &nextScene{c.Scenes[i].ID, c.Scenes[i].Title}
 		}
