@@ -1,6 +1,6 @@
 import { StatusBar } from 'expo-status-bar'
 import type { ReactNode } from 'react'
-import { Image, KeyboardAvoidingView, ScrollView, StyleSheet, View, useWindowDimensions, type ImageSourcePropType } from 'react-native'
+import { Image, KeyboardAvoidingView, Platform, ScrollView, StyleSheet, View, useWindowDimensions, type ImageSourcePropType } from 'react-native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { ApiError } from './api'
 import Picture from './Picture'
@@ -60,7 +60,8 @@ export function Problem({ error, onRetry, onHome }: { error: Error; onRetry: () 
         <Txt kind="title">{offline ? 'Связь пропала' : 'Не получилось'}</Txt>
         <Txt>
           {offline
-            ? 'То, что ты уже прошёл, сохранено. Проверь, что телефон в одной сети Wi-Fi с компьютером, а сервер запущен.'
+            ? 'То, что ты уже прошёл, сохранено. ' +
+              (Platform.OS === 'web' ? 'Проверь интернет и попробуй ещё раз.' : 'Проверь, что телефон в одной сети Wi-Fi с компьютером, а сервер запущен.')
             : error.message}
         </Txt>
         <Button title="Попробовать снова" onPress={onRetry} />

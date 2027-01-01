@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from 'react'
 import { StyleSheet, View } from 'react-native'
-import { WebView } from 'react-native-webview'
 import { getPicture, type Course, type Home, type HomeScene } from './api'
+import Frame from './Frame'
 
 type Props = { course: Course; home: Home; current?: HomeScene; ride: boolean; onScene: (id: string) => void }
 
@@ -29,14 +29,9 @@ export default function Map({ course, home, current, ride, onScene }: Props) {
   return (
     <View style={s.map}>
       {html !== '' && (
-        <WebView<{}>
-          source={{ html }}
-          originWhitelist={['*']}
-          style={s.web}
-          bounces={false}
-          overScrollMode="never"
-          onMessage={(e) => {
-            const id = e.nativeEvent.data
+        <Frame
+          html={html}
+          onMessage={(id) => {
             if (home.scenes.some((scene) => scene.id === id && scene.open)) onScene(id)
           }}
         />
@@ -143,11 +138,10 @@ else arrive()
 
 world.addEventListener('click', function (e) {
   var stop = e.target.closest('[data-id]')
-  if (stop) window.ReactNativeWebView.postMessage(stop.dataset.id)
+  if (stop) say(stop.dataset.id)
 })
 `
 
 const s = StyleSheet.create({
   map: { flex: 1, backgroundColor: '#1b2455' },
-  web: { flex: 1, backgroundColor: '#1b2455' },
 })

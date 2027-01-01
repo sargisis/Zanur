@@ -1,0 +1,32 @@
+<!doctype html>
+<html lang="ru">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <title>Zanur</title>
+    <meta name="description" content="Учи язык внутри истории" />
+    <meta name="theme-color" content="#141b40" />
+    <!-- На iPhone открывается на весь экран, часы телефона поверх рисунка. -->
+    <meta name="mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-title" content="Zanur" />
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+    <link rel="manifest" href="/app/manifest.json" />
+    <link rel="apple-touch-icon" href="/app/icon-180.png" />
+    <link rel="icon" href="/app/icon-192.png" />
+    <style>
+      html, body { height: 100%; margin: 0; background: #141b40; }
+      /* Страница не тянется за пальцем: прокручиваются только экраны внутри. */
+      body { position: fixed; inset: 0; overflow: hidden; overscroll-behavior: none; -webkit-tap-highlight-color: transparent; -webkit-text-size-adjust: 100%; }
+      /* На компьютере остаётся шириной с телефон. */
+      #root { display: flex; height: 100%; max-width: 480px; margin: 0 auto; overflow: hidden; }
+      input { outline: none; }
+      [role='button'], [role='tab'], [role='radio'], [role='switch'] { -webkit-user-select: none; user-select: none; }
+      :focus-visible { outline: 3px solid #ffd79a; outline-offset: 2px; }
+    </style>
+  </head>
+  <body>
+    <noscript>Включи JavaScript, чтобы открыть Zanur.</noscript>
+    <div id="root"></div>
+  </body>
+</html>

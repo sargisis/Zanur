@@ -1,6 +1,6 @@
 import { createContext, useContext } from 'react'
-import { Appearance, useColorScheme } from 'react-native'
 import { recall, remember } from './memory'
+import { setColorScheme, useColorScheme } from './scheme'
 
 // Тёмная версия - цвета мобильного макета, светлая - цвета сайта. Какую взять, решает
 // телефон, пока человек не выбрал сам в настройках.
@@ -36,12 +36,12 @@ export function useColors() {
 export type Theme = 'light' | 'dark'
 export function chooseTheme(theme: Theme) {
   remember('theme', theme)
-  Appearance.setColorScheme(theme)
+  setColorScheme(theme)
 }
 
 // Выбор с прошлого раза включаем до первой отрисовки, чтобы экран не мигал.
 const chosen = recall('theme')
-if (chosen === 'light' || chosen === 'dark') Appearance.setColorScheme(chosen)
+if (chosen === 'light' || chosen === 'dark') setColorScheme(chosen)
 
 // У React Native каждая толщина - отдельный шрифт, fontWeight с ними не работает.
 export const font = {

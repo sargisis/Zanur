@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
-import { StyleSheet, View, type StyleProp, type ViewStyle } from 'react-native'
-import { WebView } from 'react-native-webview'
+import { View, type StyleProp, type ViewStyle } from 'react-native'
 import { getPicture } from './api'
+import Frame, { type FrameHandle } from './Frame'
 import { useColors } from './theme'
 
 type Props = {
@@ -22,7 +22,7 @@ export default function Picture({ course, image, live = false, level = 0, fade, 
   const top = 'linear-gradient(#0b1030b3, #0b103000 110px)'
   const bottom = `linear-gradient(transparent 46%, ${c.bg})`
   const over = fade || shade ? `<style>body::after{content:"";position:fixed;inset:0;background:${fade ? top + ',' + bottom : top}}</style>` : ''
-  const web = useRef<WebView<{}>>(null)
+  const web = useRef<FrameHandle>(null)
 
   useEffect(() => {
     let left = false
@@ -39,7 +39,7 @@ export default function Picture({ course, image, live = false, level = 0, fade, 
   }, [course, image, live, over])
 
   function show(time: number) {
-    web.current?.injectJavaScript(`window.show && show(${level}, ${time}); true`)
+    web.current?.run(`window.show && show(${level}, ${time})`)
   }
   useEffect(() => {
     show(500)
@@ -48,14 +48,8 @@ export default function Picture({ course, image, live = false, level = 0, fade, 
   return (
     <View style={[{ backgroundColor: c.surface, overflow: 'hidden' }, style]} pointerEvents="none" accessible={false}>
       {html !== '' && (
-        <WebView<{}>
-          ref={web}
-          source={{ html }}
-          originWhitelist={['*']}
-          style={s.web}
-          scrollEnabled={false}
-          onLoadEnd={() => show(0)} // страница открылась позже, чем сменилось лицо
-        />
+        // Лицо ставим и после загрузки: оно могло смениться раньше, чем страница открылась.
+        <Frame ref={web} html={html} onLoad={() => show(0)} />
       )}
     </View>
   )
@@ -94,5 +88,3 @@ function show(level, time) {
   step(start)
 }
 </script>`
-
-const s = StyleSheet.create({ web: { flex: 1, backgroundColor: 'transparent' } })

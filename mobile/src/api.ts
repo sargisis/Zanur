@@ -1,4 +1,5 @@
 import Constants from 'expo-constants'
+import { Platform } from 'react-native'
 // Типы общие с сайтом: в приложение попадают только они, сам код сайта сюда не тянется.
 import type * as Site from '../../frontend/src/api'
 
@@ -30,7 +31,8 @@ type Review = Site.Review
 // Приложение пришло на телефон с компьютера, значит и сервер там же, на порту 8080.
 // Другой адрес можно задать так: EXPO_PUBLIC_API=http://192.168.1.5:8080
 const computer = Constants.expoConfig?.hostUri?.split(':')[0]
-const server = process.env.EXPO_PUBLIC_API ?? `http://${computer}:8080`
+// В браузере сервер там же, откуда открыта страница, и адрес не нужен.
+const server = process.env.EXPO_PUBLIC_API ?? (Platform.OS === 'web' ? '' : `http://${computer}:8080`)
 
 export class ApiError extends Error {
   status: number

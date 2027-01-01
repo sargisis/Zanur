@@ -3,6 +3,7 @@ import { Keyboard, StyleSheet, View, type TextInputInstance } from 'react-native
 import { getCourses, getHome, login, register, type Course, type HomeScene } from './api'
 import Cover from './Cover'
 import FormScreen from './FormScreen'
+import { installHint } from './install'
 import { Ink, Owner, Paper, PaperField, Seal } from './Paper'
 import { night, paper, Palette } from './theme'
 import { Button, Loading, Txt } from './ui'
@@ -22,6 +23,7 @@ export default function AuthScreen({ onDone }: { onDone: () => void }) {
           <Txt color="muted">Учи язык внутри истории. Ты едешь под чужим именем, и все вокруг тебя проверяют.</Txt>
           <Button title="Начать историю" onPress={() => setStep('register')} />
           <Button kind="link" title="У меня есть паспорт" onPress={() => setStep('login')} />
+          {installHint !== '' && <Txt kind="small" color="muted" style={s.hint}>{installHint}</Txt>}
         </Cover>
       )}
       {(step === 'login' || step === 'register') && (
@@ -160,6 +162,7 @@ function Ready({ trip, onDone }: { trip?: Trip; onDone: () => void }) {
 
 const s = StyleSheet.create({
   grow: { flexGrow: 1, maxHeight: 84 },
+  hint: { textAlign: 'center' },
   accepted: { alignSelf: 'flex-end' },
   ticket: { paddingHorizontal: 20, paddingVertical: 14, borderRadius: 16, backgroundColor: night.accent },
 })
