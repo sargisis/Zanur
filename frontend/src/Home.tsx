@@ -49,8 +49,12 @@ export default function Home({ course, passed, onScene, onReview, onSettings }: 
           </>
         ) : (
           <>
-            <h2>{ahead?.title ? `Дальше: ${ahead.title}` : 'Продолжение следует'}</h2>
-            <p className="muted">{ahead?.teaser ?? 'Эта станция ещё строится.'} А пока можно вернуться на любую из пройденных.</p>
+            <h2>{!ahead ? 'История пройдена' : ahead.title ? `Дальше: ${ahead.title}` : 'Продолжение следует'}</h2>
+            <p className="muted">
+              {ahead
+                ? `${ahead.teaser ?? 'Эта станция ещё строится.'} А пока можно вернуться на любую из пройденных.`
+                : 'Слова ещё будут возвращаться, а на любую станцию можно приехать снова.'}
+            </p>
           </>
         )}
         {home.due > 0 && (

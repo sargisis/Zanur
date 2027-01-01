@@ -257,6 +257,17 @@ func (l *Learner) LogAnswer(a Answer) error {
 	return err
 }
 
+// LastCorrect - последний верный ответ на реплику, как его написал человек. Пусто - верного не было.
+func (l *Learner) LastCorrect(course, line string) (string, error) {
+	var text string
+	err := l.db.QueryRow(`SELECT text FROM answers WHERE user_id = ? AND course = ? AND item = ? AND verdict = 'correct'
+		ORDER BY rowid DESC LIMIT 1`, l.user, course, line).Scan(&text)
+	if errors.Is(err, sql.ErrNoRows) {
+		err = nil
+	}
+	return text, err
+}
+
 // Known - слова курса, для которых уже есть карточки.
 func (l *Learner) Known(course string) (map[string]bool, error) {
 	rows, err := l.db.Query(`SELECT word FROM cards WHERE user_id = ? AND course = ?`, l.user, course)

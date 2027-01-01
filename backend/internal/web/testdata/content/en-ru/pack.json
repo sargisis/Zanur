@@ -3,6 +3,7 @@
   "name": "Тестовый английский", "about": "Курс из одной реплики для тестов.",
   "foreign": { "letters": "абвгдежзийклмнопрстуфхцчшщъыьэюяё", "lettersHint": "Это кириллица.", "words": {} },
   "hero": { "name": "Mark", "job": "Пекарь", "city": "Лондон", "portrait": "passport" },
+  "soon": [{ "id": "s1", "title": "Пекарня", "teaser": "Печь уже горячая.", "map": { "x": 300, "y": 100 } }],
   "words": { "bread": { "text": "bread", "translation": "хлеб" } },
   "scenes": ["s0"]
 }

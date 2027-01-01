@@ -37,7 +37,7 @@ export type Line = {
   npc: string
   npcTranslation: string
   task: string
-  tiles: string[]
+  tiles: string[] // пусто - ответ только текстом
   newWords: NewWord[]
 }
 export type Scene = {
@@ -45,6 +45,7 @@ export type Scene = {
   title: string
   image: string
   live: boolean // есть живая версия рисунка
+  home: boolean // герой среди своих: подозрения нет
   intro: string
   number: number
   total: number
@@ -56,6 +57,7 @@ export type Scene = {
   believed?: { npc: string; npcTranslation: string } // последняя фраза персонажа; нет - герою не поверили
   skills?: string // продолжение фразы «Теперь ты можешь...»
   practice?: string // задание вне приложения
+  name?: string // настоящее имя, которое человек назвал в финале
   next?: { id: string; title: string } // у последней сцены нет
 }
 

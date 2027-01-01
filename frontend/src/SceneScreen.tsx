@@ -41,7 +41,9 @@ export default function SceneScreen({ course, id, onScene, onHome }: Props) {
   const goHome = () => onHome(scene.finished && played.current ? id : undefined)
   const line = scene.line
   // Поверили - персонаж улыбается: это лицо первого деления.
-  const level = scene.believed ? 1 : (checked?.suspicion ?? scene.suspicion)
+  // Среди своих шкалы нет, и лицо отвечает на сами слова: верно - улыбка, оговорка - удивление.
+  const mood = checked?.verdict === 'correct' ? 1 : checked?.hint ? 2 : 0
+  const level = scene.believed ? 1 : scene.home ? mood : (checked?.suspicion ?? scene.suspicion)
   const nextScene = scene.next
   // После ловушки персонаж говорит своё, а не повторяет вопрос.
   const says = checked?.reaction ?? line
@@ -62,7 +64,7 @@ export default function SceneScreen({ course, id, onScene, onHome }: Props) {
           <section className="npc-line" key={line.id}>
             <div className="row small">
               <span className="muted">{line.speaker}</span>
-              <Suspicion level={level} />
+              {!scene.home && <Suspicion level={level} />}
             </div>
             <p className="npc" lang={course.target} aria-live="polite">{says.npc}</p>
             <details key={says.npc}>
@@ -88,7 +90,8 @@ export default function SceneScreen({ course, id, onScene, onHome }: Props) {
             course={course}
             base={'/scenes/' + id}
             item={line.id}
-            tiles={line.tiles}
+            tiles={line.tiles.length > 0 ? line.tiles : undefined}
+            home={scene.home}
             onChecked={setChecked}
             onNext={next}
           />
@@ -96,7 +99,7 @@ export default function SceneScreen({ course, id, onScene, onHome }: Props) {
       ) : (
         <div className="content">
           <h1>{scene.title}</h1>
-          <Passport course={course} scene={scene.title} believed={!!scene.believed} />
+          <Passport course={course} scene={scene.title} believed={!!scene.believed} home={scene.home} name={scene.name} />
           {scene.believed && (
             <section className="npc-line">
               <p className="npc" lang={course.target}>{scene.believed.npc}</p>

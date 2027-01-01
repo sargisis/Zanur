@@ -254,6 +254,7 @@ type sceneView struct {
 	Intro     string    `json:"intro"`
 	Number    int       `json:"number"` // номер реплики, с 1
 	Total     int       `json:"total"`
+	Home      bool      `json:"home"` // шкалы подозрения нет
 	Finished  bool      `json:"finished"`
 	Suspicion int       `json:"suspicion"`
 	Line      *lineView `json:"line,omitempty"`
@@ -262,6 +263,7 @@ type sceneView struct {
 	Skills   string          `json:"skills,omitempty"`
 	Believed *story.Reaction `json:"believed,omitempty"` // нет - герою не поверили
 	Practice string          `json:"practice,omitempty"`
+	Name     string          `json:"name,omitempty"` // настоящее имя, если в сцене его назвали
 	Next     *nextScene      `json:"next,omitempty"` // у последней сцены нет
 }
 
@@ -275,12 +277,22 @@ func (s *lesson) scene(c *story.Course, r *http.Request) (any, error) {
 	if err != nil {
 		return nil, err
 	}
-	v := sceneView{ID: sc.ID, Title: sc.Title, Image: sc.Image, Live: sc.Live, Intro: sc.Intro,
+	v := sceneView{ID: sc.ID, Title: sc.Title, Image: sc.Image, Live: sc.Live, Home: sc.Home, Intro: sc.Intro,
 		Number: current(sc, p) + 1, Total: len(sc.Lines), Finished: p.Finished, Suspicion: p.Level}
 	if p.Finished {
 		v.Ending, v.Skills, v.Practice = sc.Ending, sc.Skills, sc.Practice
 		if p.Believed() {
 			v.Believed = &sc.Believed
+		}
+		for _, l := range sc.Lines {
+			if !l.Name {
+				continue
+			}
+			text, err := s.store.LastCorrect(c.ID, l.ID)
+			if err != nil {
+				return nil, err
+			}
+			v.Name = l.NameIn(text)
 		}
 		if i := slices.Index(c.Scenes, sc) + 1; i < len(c.Scenes) {
 			v.Next = &nextScene{c.Scenes[i].ID, c.Scenes[i].Title}
@@ -347,7 +359,10 @@ func (s *lesson) newLineView(c *story.Course, l story.Line) (*lineView, error) {
 			words = append(words, newWord{c.Words[key].Text, c.Words[key].Translation})
 		}
 	}
-	tiles := append(l.AnswerTiles(), l.ExtraTiles...)
+	tiles := []string{}
+	if !l.Name {
+		tiles = append(l.AnswerTiles(), l.ExtraTiles...)
+	}
 	rand.Shuffle(len(tiles), func(i, j int) { tiles[i], tiles[j] = tiles[j], tiles[i] })
 	return &lineView{l.ID, l.Speaker, l.NPC, l.NPCTranslation, l.Task, tiles, words}, nil
 }
@@ -369,8 +384,11 @@ type soundView struct {
 }
 
 // accepted - что показать после верного ответа на реплику.
-func (v *answerView) accepted(l story.Line) {
+func (v *answerView) accepted(l story.Line, text string) {
 	v.Answer = l.Accept[0]
+	if l.Name {
+		v.Answer = strings.TrimSpace(text) // имя знает только сам человек
+	}
 	if l.Sound != nil {
 		v.Sound = &soundView{l.Sound.Letter, l.Sound.Hint}
 	}
@@ -427,13 +445,16 @@ func (s *lesson) sceneAnswer(c *story.Course, r *http.Request) (any, error) {
 		return nil, err
 	}
 	next := p.After(v.Verdict, sc.QuestionLevels())
+	if sc.Home {
+		next.Level = 0
+	}
 	v.Suspicion = next.Level
 	v.Pressure = next.Asking != 0 && p.Asking == 0
 	if reaction, ok := l.Reactions[v.Word]; ok {
 		v.Reaction = &reaction
 	}
 	if v.Verdict == check.Correct {
-		v.accepted(l)
+		v.accepted(l, req.Text)
 		return v, s.advance(c, sc, p, next, !p.Failed)
 	}
 	p.Line, p.State = sc.Lines[current(sc, p)].ID, next
@@ -597,7 +618,7 @@ func (s *lesson) lineAnswer(c *story.Course, r *http.Request) (any, error) {
 	}
 	v := answerView{Result: l.Check(req.Text, c.Foreign)}
 	if v.Verdict == check.Correct {
-		v.accepted(*l)
+		v.accepted(*l, req.Text)
 	}
 	if err := s.log(c, "line_"+card.Stage.Name(), l.ID, req.Text, string(v.Verdict)); err != nil {
 		return nil, err

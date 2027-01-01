@@ -95,6 +95,7 @@ type Scene struct {
 	ID     string `json:"id"`
 	Title  string `json:"title"`
 	Image  string `json:"image"`  // имя файла в frontend/public/scenes/<курс> без .svg
+	Home   bool   `json:"home"`   // герой среди своих: подозрения нет, ошибка ничего не портит
 	Live   bool   `json:"live"`   // у рисунка есть живая версия, <image>.live.svg
 	Map    *Point `json:"map"`    // нет, пока станция не нарисована: в сцену попадают из карточки
 	Teaser string `json:"teaser"` // пара слов о сцене на карте
@@ -128,10 +129,30 @@ type Line struct {
 	Words          []string          `json:"words"`
 	ExtraTiles     []string          `json:"extraTiles"` // лишние плитки, среди них ловушки
 	Next           string            `json:"next"`
+	Name           bool              `json:"name"` // человек называет своё настоящее имя: в Accept только начало фразы
 	// Reactions - что ответит персонаж на слово-ловушку. Ключ - слово из Traps.
 	Reactions map[string]Reaction `json:"reactions"`
 	// Sound - подсказка по произношению к основному ответу. Расставляет placeSounds, может не быть.
 	Sound *Sound `json:"-"`
+}
+
+// NameIn достаёт имя из ответа: "Мене звати Саргіс" или просто "Саргіс". Пусто - имени в ответе нет.
+func (l Line) NameIn(text string) string {
+	got := check.Split(text)
+	for _, start := range l.Accept {
+		n := len(check.Words(start))
+		if len(got) > n && slices.Equal(check.Words(strings.Join(got[:n], " ")), check.Words(start)) {
+			got = got[n:]
+			break
+		}
+		if slices.Equal(check.Words(text), check.Words(start)) {
+			return "" // начал фразу, а имя не сказал
+		}
+	}
+	if len(got) == 0 || len(got) > 2 { // имя или имя с фамилией
+		return ""
+	}
+	return strings.Join(got, " ")
 }
 
 type Reaction struct {
@@ -142,6 +163,18 @@ type Reaction struct {
 // Check проверяет ответ на реплику. Если ловушек в ответе несколько,
 // важнее та, на которую у персонажа есть реакция: в «одну неділю» это «неділю».
 func (l Line) Check(text string, foreign check.ForeignRules) check.Result {
+	if l.Name {
+		// Имя может быть любым, даже с буквами родного языка. Но «да» и «нет» - не имена.
+		name := l.NameIn(text)
+		if name == "" {
+			return check.Answer(text, nil, l.Traps, foreign)
+		}
+		r := check.Answer(name, nil, l.Traps, check.ForeignRules{Words: foreign.Words})
+		if r.Verdict == check.Wrong {
+			r.Verdict = check.Correct
+		}
+		return r
+	}
 	r := check.Answer(text, l.Accept, l.Traps, foreign)
 	if r.Verdict != check.Trap {
 		return r
@@ -466,6 +499,9 @@ func validate(c *Course) error {
 		if !imageName.MatchString(s.Image) {
 			bad("сцена %s: image %q - нужно имя файла без пути и .svg", s.ID, s.Image)
 		}
+		if s.Home && len(s.Pressure) > 0 {
+			bad("сцена %s: среди своих неудобных вопросов не задают, pressure не нужен", s.ID)
+		}
 		lines := slices.Clone(s.Lines)
 		seenLevel := map[int]bool{}
 		for _, q := range s.Pressure {
@@ -513,7 +549,10 @@ func validate(c *Course) error {
 				}
 				required(where+", реакция на "+word, map[string]string{"npc": r.NPC, "npcTranslation": r.NPCTranslation})
 			}
-			if len(l.Accept) > 0 && len(check.Words(l.Accept[0])) > 0 {
+			if l.Name && len(l.ExtraTiles) > 0 {
+				bad("%s: своё имя из плиток не собрать, extraTiles не нужны", where)
+			}
+			if !l.Name && len(l.Accept) > 0 && len(check.Words(l.Accept[0])) > 0 {
 				if err := l.checkTiles(); err != nil {
 					bad("%s: %v", where, err)
 				}
