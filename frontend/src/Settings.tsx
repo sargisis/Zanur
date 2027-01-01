@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { getHome, type Course, type User } from './api'
+import Fact from './Fact'
 import Header from './Header'
-import { Fact } from './Landing'
 import Problem from './Problem'
 import { chooseTheme, currentTheme, type Theme } from './theme'
 import { useLoad } from './useLoad'

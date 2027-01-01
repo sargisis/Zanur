@@ -55,7 +55,10 @@ type Scene struct {
 	Image  string `json:"image"` // имя файла в frontend/public/scenes/<курс> без .svg
 	Intro  string `json:"intro"`
 	Ending string `json:"ending"`
-	Lines  []Line `json:"lines"` // после загрузки стоят в порядке next
+	// Итог сцены: что человек теперь умеет (продолжает «Теперь ты можешь...») и задание вне приложения.
+	Skills   string `json:"skills"`
+	Practice string `json:"practice"`
+	Lines    []Line `json:"lines"` // после загрузки стоят в порядке next
 	// Pressure - лишние неудобные вопросы: чем выше подозрение, тем они прямее. Может не быть.
 	Pressure []Question `json:"pressure"`
 }
@@ -385,7 +388,7 @@ func validate(c *Course) error {
 			bad("сцена %s указана дважды", s.ID)
 		}
 		seenScene[s.ID] = true
-		required("сцена "+s.ID, map[string]string{"title": s.Title, "intro": s.Intro, "ending": s.Ending})
+		required("сцена "+s.ID, map[string]string{"title": s.Title, "intro": s.Intro, "ending": s.Ending, "skills": s.Skills, "practice": s.Practice})
 		if !imageName.MatchString(s.Image) {
 			bad("сцена %s: image %q - нужно имя файла без пути и .svg", s.ID, s.Image)
 		}

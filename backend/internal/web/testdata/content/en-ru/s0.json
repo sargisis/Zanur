@@ -1,5 +1,6 @@
 {
   "id": "s0", "title": "Лавка", "image": "shop", "intro": "Утро.", "ending": "Дверь закрылась.",
+  "skills": "попросить хлеба", "practice": "Скажи вслух, что ешь.",
   "pressure": [{
     "level": 2, "id": "s0_pressure", "speaker": "Продавец",
     "npc": "Where are you from?", "npcTranslation": "Откуда вы?",

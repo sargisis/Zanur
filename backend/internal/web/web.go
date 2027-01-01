@@ -209,6 +209,15 @@ type sceneView struct {
 	Suspicion int       `json:"suspicion"`
 	Line      *lineView `json:"line,omitempty"`
 	Ending    string    `json:"ending,omitempty"`
+	// Итог, только после конца сцены: в нём бывают фразы из ответов.
+	Skills   string     `json:"skills,omitempty"`
+	Practice string     `json:"practice,omitempty"`
+	Next     *nextScene `json:"next,omitempty"` // у последней сцены нет
+}
+
+type nextScene struct {
+	ID    string `json:"id"`
+	Title string `json:"title"`
 }
 
 func (s *lesson) scene(c *story.Course, r *http.Request) (any, error) {
@@ -219,7 +228,10 @@ func (s *lesson) scene(c *story.Course, r *http.Request) (any, error) {
 	v := sceneView{ID: sc.ID, Title: sc.Title, Image: sc.Image, Intro: sc.Intro,
 		Number: current(sc, p) + 1, Total: len(sc.Lines), Finished: p.Finished, Suspicion: p.Level}
 	if p.Finished {
-		v.Ending = sc.Ending
+		v.Ending, v.Skills, v.Practice = sc.Ending, sc.Skills, sc.Practice
+		if i := slices.Index(c.Scenes, sc) + 1; i < len(c.Scenes) {
+			v.Next = &nextScene{c.Scenes[i].ID, c.Scenes[i].Title}
+		}
 	} else {
 		v.Line, err = s.newLineView(c, currentLine(sc, p))
 	}

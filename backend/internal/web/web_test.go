@@ -113,6 +113,10 @@ func TestSecondCourse(t *testing.T) {
 		t.Errorf("сцена не закончилась: %+v", v)
 	}
 
+	if v := call[sceneView](c, "GET", "/en-ru/scenes/s0", ""); v.Skills == "" || v.Practice == "" || v.Next != nil {
+		t.Errorf("итог единственной сцены: %+v", v)
+	}
+
 	// В украинском курсе тоже есть s0 и s0_01, но он не сдвинулся.
 	uk := call[homeView](c, "GET", "/uk-ru/home", "")
 	if uk.Due != 0 || uk.Scenes[0].Started || uk.Scenes[0].Line != 1 || uk.Scenes[0].Image != "train" {
@@ -143,7 +147,7 @@ func TestWalkRealScenes(t *testing.T) {
 		t.Fatal(err)
 	}
 	for _, course := range courses {
-		for _, sc := range course.Scenes {
+		for n, sc := range course.Scenes {
 			base := "/" + course.ID + "/scenes/" + sc.ID
 			for i, l := range sc.Lines {
 				v := call[sceneView](c, "GET", base, "")
@@ -152,8 +156,12 @@ func TestWalkRealScenes(t *testing.T) {
 				}
 				call[answerView](c, "POST", base+"/answer", answer(l.ID, l.Accept[0]))
 			}
-			if v := call[sceneView](c, "GET", base, ""); !v.Finished {
-				t.Errorf("%s не закончилась", base)
+			v := call[sceneView](c, "GET", base, "")
+			if !v.Finished || v.Skills != sc.Skills || v.Practice != sc.Practice {
+				t.Errorf("%s: нет итога: %+v", base, v)
+			}
+			if last := n == len(course.Scenes)-1; last != (v.Next == nil) || !last && v.Next.ID != course.Scenes[n+1].ID {
+				t.Errorf("%s: следующая сцена %+v", base, v.Next)
 			}
 		}
 		if h := call[homeView](c, "GET", "/"+course.ID+"/home", ""); h.Due != len(course.Words) || h.Words != len(course.Words) {
@@ -199,7 +207,7 @@ func TestTilesAreShuffled(t *testing.T) {
 func TestAnswersDoNotLeak(t *testing.T) {
 	c := newClient(t)
 	_, body := c.raw("GET", "/en-ru/scenes/s0", "")
-	for _, secret := range []string{"Some bread", "accept", "traps", "extraTiles", "это имя"} {
+	for _, secret := range []string{"Some bread", "accept", "traps", "extraTiles", "это имя", "skills", "practice"} {
 		if strings.Contains(body, secret) {
 			t.Errorf("в сцене видно %q: %s", secret, body)
 		}

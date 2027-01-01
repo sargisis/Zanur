@@ -215,6 +215,10 @@ input[aria-invalid='true'] { border-color: var(--bad); }
 .result.good { background: var(--good-light); }
 .result.good h3 { color: var(--good); }
 
+.result.plain { background: var(--surface); }
+.result.good strong { color: var(--good); }
+details > .facts { margin-top: 8px; }
+
 .aloud { display: grid; gap: 4px; padding: 0 18px; }
 .voice { flex: none; min-width: 152px; min-height: 44px; padding: 6px 12px; touch-action: none; user-select: none; -webkit-user-select: none; }
 .voice:not(.danger) { color: var(--accent); background: var(--accent-light); }
@@ -230,6 +234,7 @@ input[aria-invalid='true'] { border-color: var(--bad); }
   /* Когда предлагаем сказать вслух, рисунок ниже: иначе «Продолжить» уходит за край. */
   .split:has(.aloud) .picture { height: 180px; }
   .aloud { padding: 0; }
+  .finished .picture { height: 210px; }
   .wide-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
 }
 
@@ -239,6 +244,7 @@ input[aria-invalid='true'] { border-color: var(--bad); }
   .actions > button:not(.link) { flex: none; min-width: 125px; }
   .links { flex-wrap: nowrap; gap: 4px; }
   .links button { white-space: nowrap; }
+  .finished .actions { flex-wrap: wrap; } /* с названием следующей сцены три кнопки в строку не влезают */
 
   /* Экран сцены ровно в высоту окна и сам не двигается. Не поместилось - прокручивается только занятие. */
   main.split { display: grid; max-width: none; height: 100dvh; min-height: 0; grid-template: 80px minmax(0, 1fr) / 53% minmax(0, 1fr); }

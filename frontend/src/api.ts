@@ -41,7 +41,11 @@ export type Scene = {
   finished: boolean
   suspicion: number
   line?: Line
+  // Дальше только у пройденной сцены.
   ending?: string
+  skills?: string // продолжение фразы «Теперь ты можешь...»
+  practice?: string // задание вне приложения
+  next?: { id: string; title: string } // у последней сцены нет
 }
 
 export type Card = { word: string; translation: string; scene: string; image: string; speaker: string; npc?: string }

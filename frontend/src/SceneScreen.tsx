@@ -6,9 +6,9 @@ import Problem from './Problem'
 import Suspicion from './Suspicion'
 import { useLoad } from './useLoad'
 
-type Props = { course: Course; id: string; onHome: () => void }
+type Props = { course: Course; id: string; onScene: (id: string) => void; onHome: () => void }
 
-export default function SceneScreen({ course, id, onHome }: Props) {
+export default function SceneScreen({ course, id, onScene, onHome }: Props) {
   const { data: scene, error, reload } = useLoad(() => getScene(course.id, id), course.id + id)
   const [checked, setChecked] = useState<Checked>() // последний ответ на текущую реплику
 
@@ -26,10 +26,11 @@ export default function SceneScreen({ course, id, onHome }: Props) {
   }
 
   const line = scene.line
+  const nextScene = scene.next
   // После ловушки персонаж говорит своё, а не повторяет вопрос.
   const says = checked?.reaction ?? line
   return (
-    <main className="split">
+    <main className={scene.finished ? 'split finished' : 'split'}>
       <Header onBack={onHome} done={scene.finished ? scene.total : scene.number - 1} total={scene.total} />
       <img className="picture" src={picture(course.id, scene.image)} alt="" />
 
@@ -76,9 +77,24 @@ export default function SceneScreen({ course, id, onHome }: Props) {
         <div className="content">
           <h1>{scene.title}</h1>
           <p>{scene.ending}</p>
+          <section className="result good">
+            <strong>Теперь ты можешь</strong>
+            <p>{scene.skills}</p>
+          </section>
+          <section className="result plain">
+            <strong>{nextScene ? 'До следующей сцены' : 'Попробуй в жизни'}</strong>
+            <p>{scene.practice}</p>
+          </section>
           <div className="actions">
-            <button autoFocus onClick={onHome}>На главную</button>
-            <button className="link" onClick={restart}>Пройти ещё раз</button>
+            {nextScene ? (
+              <button autoFocus onClick={() => onScene(nextScene.id)}>Следующая сцена: {nextScene.title}</button>
+            ) : (
+              <button autoFocus onClick={onHome}>На главную</button>
+            )}
+            <div className="links">
+              {nextScene && <button className="link" onClick={onHome}>На главную</button>}
+              <button className="link" onClick={restart}>Пройти ещё раз</button>
+            </div>
           </div>
         </div>
       )}

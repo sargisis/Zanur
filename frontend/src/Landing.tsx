@@ -1,5 +1,5 @@
-import type { ReactNode } from 'react'
 import { picture } from './api'
+import Fact from './Fact'
 
 // Страница для гостя. Ссылки #register и #login открывают форму, за это отвечает App.
 // Примеры взяты из первого курса: список курсов сервер отдаёт только после входа.
@@ -71,13 +71,3 @@ export default function Landing() {
 }
 
 const Start = () => <a className="button" href="#register">Начать историю</a>
-
-// Строка «название - значение». Такие же строки в настройках.
-export function Fact({ name, children }: { name: ReactNode; children: ReactNode }) {
-  return (
-    <div>
-      <dt>{name}</dt>
-      <dd>{children}</dd>
-    </div>
-  )
-}

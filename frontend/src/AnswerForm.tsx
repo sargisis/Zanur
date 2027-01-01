@@ -3,6 +3,13 @@ import { reveal, sendAnswer, type Checked, type Course } from './api'
 import SayAloud from './SayAloud'
 import Tiles from './Tiles'
 
+// Чем кончилась карточка повторения, для итога в конце.
+export type Outcome = {
+  answer: string
+  result: 'remembered' | 'hard' | 'tomorrow' // tomorrow - без подсказки открыл ответ, это не ошибка
+  hint?: string // объяснение ловушки, если в неё попал
+}
+
 type Props = {
   course: Course
   base: string // "/scenes/s0", "/review" или "/review/lines"
@@ -10,7 +17,7 @@ type Props = {
   tiles?: string[] // если есть, ответ можно собрать из плиток
   free?: boolean // подсказки нет: неузнанный ответ не считаем ошибкой
   onChecked?: (checked: Checked) => void // сцена меняет шкалу и реплику персонажа
-  onNext: () => void
+  onNext: (outcome: Outcome) => void
 }
 
 // Поле ответа, разбор ошибки и переход дальше. Общее для сцены и повторения.
@@ -22,6 +29,8 @@ export default function AnswerForm({ course, base, item, tiles, free, onChecked,
   const [writing, setWriting] = useState(() => localStorage.getItem('writing') === 'yes')
   const [checked, setChecked] = useState<Checked>()
   const [fixing, setFixing] = useState(false) // разбор ошибки прочитан, человек меняет ответ
+  const [hard, setHard] = useState(false) // ошибался на этой карточке
+  const [hint, setHint] = useState<string>()
   const [sent, setSent] = useState('') // последний проверенный ответ
   const [shown, setShown] = useState('') // ответ после «Показать ответ»
   const [busy, setBusy] = useState(false)
@@ -38,6 +47,19 @@ export default function AnswerForm({ course, base, item, tiles, free, onChecked,
   const review = base.startsWith('/review')
   const bad = checked?.verdict === 'foreign' || checked?.verdict === 'trap'
   const text = useTiles ? picked.map((i) => tiles[i]).join(' ') : typed
+
+  // Сервер считает так же: опечатка не ошибка, а неузнанный ответ без подсказки мог быть верным.
+  function remember(result: Checked) {
+    const { verdict } = result
+    if (verdict === 'foreign' || verdict === 'trap' || (verdict === 'wrong' && !free)) setHard(true)
+    if (result.hint) setHint(result.hint)
+  }
+
+  function next() {
+    const answer = shown || checked?.answer || ''
+    if (hard || (shown && !free)) onNext({ answer, result: 'hard', hint })
+    else onNext({ answer, result: shown ? 'tomorrow' : 'remembered' })
+  }
 
   function switchMode() {
     localStorage.setItem('writing', writing ? 'no' : 'yes')
@@ -74,6 +96,7 @@ export default function AnswerForm({ course, base, item, tiles, free, onChecked,
     send(async () => {
       const result = await sendAnswer(course.id, base, item, text)
       setChecked(result)
+      remember(result)
       setFixing(false)
       setSent(text)
       onChecked?.(result)
@@ -100,9 +123,9 @@ export default function AnswerForm({ course, base, item, tiles, free, onChecked,
           <h3>{shown ? 'Правильный ответ' : 'Верно'}</h3>
           <p className="npc" lang={course.target}>{shown || checked?.answer}</p>
         </div>
-        {!shown && <SayAloud course={course} sound={checked?.sound} onNext={onNext} />}
+        {!shown && <SayAloud course={course} sound={checked?.sound} onNext={next} />}
         <div className="actions">
-          <button autoFocus onClick={onNext}>Продолжить</button>
+          <button autoFocus onClick={next}>Продолжить</button>
         </div>
       </div>
     )
@@ -114,7 +137,7 @@ export default function AnswerForm({ course, base, item, tiles, free, onChecked,
       <div className="answer-form">
         <Mistake checked={checked} />
         <div className="actions">
-          <button autoFocus onClick={onNext}>Продолжить</button>
+          <button autoFocus onClick={next}>Продолжить</button>
         </div>
       </div>
     )
