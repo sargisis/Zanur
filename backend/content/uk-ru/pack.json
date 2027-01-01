@@ -135,7 +135,7 @@
     "vdoma": { "text": "вдома", "translation": "дома", "also": ["удома"] },
     "dveri": { "text": "двері", "translation": "дверь" },
     "khlopchyk": { "text": "хлопчик", "translation": "мальчик" },
-    "pravoruch": { "text": "праворуч", "translation": "направо", "also": ["направо"] },
+    "pravoruch": { "text": "праворуч", "translation": "справа, направо", "also": ["направо"] },
     "malyi": { "text": "малий", "translation": "маленький", "also": ["маленький"], "as": { "she": { "text": "мала", "translation": "маленькая", "also": ["маленька", "малий"] } } },
     "rodyna": { "text": "родина", "translation": "семья", "also": ["сім'я"] },
     "velykyi": { "text": "великий", "translation": "большой" },
