@@ -84,7 +84,7 @@ function Lessons({ user, onLogout, onDeleted }: { user: User; onLogout: () => Pr
     case 'review':
       return <ReviewScreen course={course} onScene={goScene} onHome={goHome} />
     case 'settings':
-      return <Settings course={course} user={user} onBack={goPassport} onLogout={onLogout} onDelete={() => setScreen({ name: 'delete' })} />
+      return <Settings course={course} user={user} onBack={goPassport} onForm={reload} onLogout={onLogout} onDelete={() => setScreen({ name: 'delete' })} />
     case 'delete':
       return <DeleteAccount onDeleted={onDeleted} onBack={goSettings} />
     case 'tabs':

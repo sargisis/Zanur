@@ -119,6 +119,13 @@ var migrations = []string{
 	// Просроченные сессии убираются при каждом входе. Без индекса для этого читалась бы вся таблица.
 	// IF NOT EXISTS: в базах, созданных коммитом 1575634, он уже есть.
 	`CREATE INDEX IF NOT EXISTS sessions_expires ON sessions (expires);`,
+	// Как о человеке говорить: «он» или «она». Строки нет - ещё не выбирал.
+	`CREATE TABLE forms (
+		user_id INTEGER NOT NULL,
+		course  TEXT NOT NULL,
+		form    TEXT NOT NULL,             -- id формы из pack.json
+		PRIMARY KEY (user_id, course)
+	);`,
 }
 
 type Store struct{ db *sql.DB }
@@ -254,6 +261,22 @@ func (l *Learner) Restart(course, scene string) error {
 func (l *Learner) LogAnswer(a Answer) error {
 	_, err := l.db.Exec(`INSERT INTO answers (user_id, course, kind, item, text, verdict, at) VALUES (?, ?, ?, ?, ?, ?, ?)`,
 		l.user, a.Course, a.Kind, a.Item, a.Text, a.Verdict, a.At.Unix())
+	return err
+}
+
+// Form - как о человеке говорить в этом курсе. Пусто - ещё не выбирал.
+func (l *Learner) Form(course string) (string, error) {
+	var form string
+	err := l.db.QueryRow(`SELECT form FROM forms WHERE user_id = ? AND course = ?`, l.user, course).Scan(&form)
+	if errors.Is(err, sql.ErrNoRows) {
+		err = nil
+	}
+	return form, err
+}
+
+func (l *Learner) SaveForm(course, form string) error {
+	_, err := l.db.Exec(`INSERT INTO forms (user_id, course, form) VALUES (?, ?, ?)
+		ON CONFLICT DO UPDATE SET form = excluded.form`, l.user, course, form)
 	return err
 }
 

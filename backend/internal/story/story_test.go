@@ -76,6 +76,7 @@ func TestValidate(t *testing.T) {
 		{"будущая станция без названия", `"ST"`, `""`, "в soon нужны"},
 		{"глава без названия", `"CT"`, `""`, "у главы 1 нужны"},
 		{"станции нет в главах", `"scenes":["s0","s1"]}]`, `"scenes":["s0"]}]`, "в главах станции"},
+		{"форма не из списка", `"ending":"E"`, `"ending":"E","as":{"she":{"ending":"F"}}`, "среди других форм её нет"},
 		{"имя вместе с плитками", `"extraTiles":["boo"],`, `"extraTiles":["boo"],"name":true,`, "extraTiles не нужны"},
 		{"неудобный вопрос среди своих", `"image":"pic",`, `"image":"pic","home":true,`, "среди своих"},
 		{"нет имени героя", `"HN"`, `""`, "hero: пустое поле name"},
@@ -196,4 +197,50 @@ func TestForms(t *testing.T) {
 			t.Errorf("реакция на %s: %+v", form, r)
 		}
 	}
+}
+
+// Женская форма настоящего курса: реплики и слова те же, меняются только слова о самом человеке.
+func TestHeAndShe(t *testing.T) {
+	c, err := Load("../../content/uk-ru")
+	if err != nil {
+		t.Fatal(err)
+	}
+	she := c.As("she")
+	if she == c || c.As("") != c || c.As("he") != c || c.As("кто-то") != c {
+		t.Fatal("форма выбрана неверно")
+	}
+	if c.Words["vtomyvsia"].Text != "втомився" || she.Words["vtomyvsia"].Text != "втомилася" {
+		t.Errorf("слово: %q и %q", c.Words["vtomyvsia"].Text, she.Words["vtomyvsia"].Text)
+	}
+	changed := 0
+	for i, sc := range she.Scenes {
+		for j, l := range sc.Lines {
+			base := c.Scenes[i].Lines[j]
+			if l.ID != base.ID || l.Next != base.Next || !slices.Equal(l.Words, base.Words) {
+				t.Errorf("%s: прогресс потеряется при смене формы", base.ID)
+			}
+			if l.Accept[0] != base.Accept[0] {
+				changed++
+			}
+			for _, tile := range l.AnswerTiles() {
+				if v := check.Answer(tile, nil, l.Traps, she.Foreign).Verdict; v == check.Foreign || v == check.Trap {
+					t.Errorf("%s: верная плитка %q считается ошибкой", l.ID, tile)
+				}
+			}
+			// Чужую форму не наказываем: смысл верный, а свою человек увидит в ответе.
+			if v := l.Check(base.Accept[0]+name(l), she.Foreign).Verdict; v != check.Correct {
+				t.Errorf("%s: %q - %s", l.ID, base.Accept[0], v)
+			}
+		}
+	}
+	if changed < 10 {
+		t.Errorf("женских ответов всего %d", changed)
+	}
+}
+
+func name(l Line) string {
+	if l.Name {
+		return " Анна"
+	}
+	return ""
 }

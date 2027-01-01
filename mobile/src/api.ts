@@ -2,7 +2,7 @@ import Constants from 'expo-constants'
 // Типы общие с сайтом: в приложение попадают только они, сам код сайта сюда не тянется.
 import type * as Site from '../../frontend/src/api'
 
-export type { Course, LineCard, Review, Scene } from '../../frontend/src/api'
+export type { LineCard, Review, Scene } from '../../frontend/src/api'
 
 // Эти поля сервер присылает и сайту, но пользуется ими только телефон.
 export type User = Site.User & { since: number } // когда завёл аккаунт, секунды Unix
@@ -21,7 +21,9 @@ export type KnownWord = {
   due: number
   hard: boolean
 }
-type Course = Site.Course
+// forms - как о человеке говорить: «он» или «она». Пусто - в языке нет разницы. form - что выбрано.
+export type Form = { id: string; name: string; example: string }
+export type Course = Site.Course & { forms: Form[]; form: string }
 type Scene = Site.Scene
 type Review = Site.Review
 
@@ -94,6 +96,7 @@ async function lesson<T>(path: string, body?: object): Promise<T> {
 }
 
 export const getCourses = () => lesson<Course[]>('')
+export const chooseForm = (course: string, form: string) => lesson<object>(`/${course}/form`, { form })
 export const getHome = (course: string) => lesson<Home>(`/${course}/home`)
 export const getScene = (course: string, id: string) => lesson<Scene>(`/${course}/scenes/${id}`)
 export const restartScene = (course: string, id: string) => lesson<object>(`/${course}/scenes/${id}/restart`, {})

@@ -329,6 +329,49 @@ func TestWordsAndHome(t *testing.T) {
 	}
 }
 
+// «Он» или «она»: выбор меняет слова, а прогресс остаётся.
+func TestForm(t *testing.T) {
+	c := newClient(t)
+	course := func() courseView {
+		all := call[[]courseView](c, "GET", "", "")
+		return all[slices.IndexFunc(all, func(v courseView) bool { return v.ID == "uk-ru" })]
+	}
+	if v := course(); len(v.Forms) != 2 || v.Form != "" {
+		t.Fatalf("до выбора: %+v", v)
+	}
+	line := func() *lineView { return call[sceneView](c, "GET", "/uk-ru/scenes/s6", "").Line }
+	for _, scene := range []string{"s0", "s1", "s2", "s3", "s4", "s5"} {
+		for {
+			v := call[sceneView](c, "GET", "/uk-ru/scenes/"+scene, "")
+			if v.Line == nil {
+				break
+			}
+			call[map[string]string](c, "POST", "/uk-ru/scenes/"+scene+"/reveal", answer(v.Line.ID, ""))
+		}
+	}
+	if l := line(); l.Task != "Я был в дороге." || !slices.Contains(l.Tiles, "був") {
+		t.Errorf("без выбора: %+v", l)
+	}
+	before := call[homeView](c, "GET", "/uk-ru/home", "")
+	call[struct{}](c, "POST", "/uk-ru/form", `{"form":"she"}`)
+	if l := line(); l.Task != "Я была в дороге." || !slices.Contains(l.Tiles, "була") || slices.Contains(l.Tiles, "був") {
+		t.Errorf("она: %+v", l)
+	}
+	if v := call[sceneAnswerView](c, "POST", "/uk-ru/scenes/s6/answer", answer("s6_01", "Я був у дорозі")); v.Verdict != "correct" || v.Answer != "Я була у дорозі" {
+		t.Errorf("ответ: %+v", v)
+	}
+	if h := call[homeView](c, "GET", "/uk-ru/home", ""); course().Form != "she" || h.Words < before.Words {
+		t.Errorf("прогресс после смены: %d слов, было %d", h.Words, before.Words)
+	}
+	call[struct{}](c, "POST", "/uk-ru/form", `{"form":"he"}`)
+	if course().Form != "he" {
+		t.Error("обратно не меняется")
+	}
+	for path, body := range map[string]string{"/uk-ru/form": `{"form":"they"}`, "/en-ru/form": `{"form":"she"}`} {
+		c.want(400, "POST", "/api/courses"+path, body)
+	}
+}
+
 // Каждую сцену настоящего курса можно пройти до конца, слова попадают в повторение.
 func TestWalkRealScenes(t *testing.T) {
 	c := newClient(t)

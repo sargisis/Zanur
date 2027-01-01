@@ -1,13 +1,14 @@
-import { useRef, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { Keyboard, StyleSheet, View, type TextInputInstance } from 'react-native'
 import { getCourses, getHome, login, register, type Course, type HomeScene } from './api'
 import Cover from './Cover'
+import FormScreen from './FormScreen'
 import { Ink, Owner, Paper, PaperField, Seal } from './Paper'
 import { night, paper, Palette } from './theme'
-import { Button, Txt } from './ui'
+import { Button, Loading, Txt } from './ui'
 import { useKeyboard } from './useKeyboard'
 
-type Step = 'hello' | 'login' | 'register' | 'ready'
+type Step = 'hello' | 'login' | 'register' | 'form' | 'ready'
 
 // Гость: приветствие, вход или новый паспорт. Аккаунт общий с сайтом.
 // Марк и Львов вписаны сюда, как примеры на лендинге: курсы сервер отдаёт только после входа.
@@ -27,7 +28,7 @@ export default function AuthScreen({ onDone }: { onDone: () => void }) {
         // key: при переходе между входом и регистрацией форма создаётся заново, без старых ошибок.
         <Form key={step} isNew={step === 'register'} onStep={setStep} onDone={onDone} />
       )}
-      {step === 'ready' && <Ready onDone={onDone} />}
+      {(step === 'form' || step === 'ready') && <NewPassport step={step} onStep={setStep} onDone={onDone} />}
     </Palette>
   )
 }
@@ -51,7 +52,7 @@ function Form({ isNew, onStep, onDone }: { isNew: boolean; onStep: (step: Step) 
     setBusy(true)
     try {
       await (isNew ? register : login)(email.trim(), password)
-      if (isNew) onStep('ready')
+      if (isNew) onStep('form')
       else onDone()
     } catch (e) {
       // Про занятую почту говорим под почтой, остальное под паролем: он ближе к кнопке.
@@ -112,16 +113,28 @@ function check(email: string, password: string, isNew: boolean): Wrong {
   }
 }
 
-// Паспорт готов. Курс и первая сцена уже доступны: человек вошёл. Не загрузились - покажем без билета.
-function Ready({ onDone }: { onDone: () => void }) {
-  const [trip, setTrip] = useState<{ course: Course; first: HomeScene }>()
-  const asked = useRef(false)
-  if (!asked.current) {
-    asked.current = true
-    getCourses()
-      .then(async ([course]) => setTrip({ course, first: (await getHome(course.id)).scenes[0] }))
-      .catch(() => {})
-  }
+type Trip = { course: Course; first: HomeScene }
+
+// Человек уже вошёл, поэтому курс и первая сцена доступны: спрашиваем, как о нём говорить, и выдаём паспорт.
+function NewPassport({ step, onStep, onDone }: { step: 'form' | 'ready'; onStep: (step: Step) => void; onDone: () => void }) {
+  const [trip, setTrip] = useState<Trip>()
+  const goReady = () => onStep('ready')
+
+  useEffect(() => {
+    async function load() {
+      const [course] = await getCourses()
+      setTrip({ course, first: (await getHome(course.id)).scenes[0] })
+      if (course.forms.length === 0) goReady() // в этом языке разницы нет
+    }
+    load().catch(goReady) // не загрузилось - паспорт всё равно готов, выбрать можно в настройках
+  }, [])
+
+  if (step === 'ready') return <Ready trip={trip} onDone={onDone} />
+  if (!trip) return <Loading />
+  return <FormScreen course={trip.course} onDone={goReady} />
+}
+
+function Ready({ trip, onDone }: { trip?: Trip; onDone: () => void }) {
   return (
     <Cover live image="train" part={0.51}>
       <View>
