@@ -4,6 +4,7 @@ import (
 	"flag"
 	"log"
 	"net/http"
+	"strings"
 	"time"
 
 	"zanur/internal/store"
@@ -15,6 +16,7 @@ func main() {
 	addr := flag.String("addr", "127.0.0.1:8080", "адрес сервера")
 	content := flag.String("content", "content", "папка с курсами")
 	dbPath := flag.String("db", "zanur.db", "файл базы SQLite")
+	public := flag.String("public", "../frontend/public", "папка с рисунками сцен: их берёт телефон, сайт отдаёт свои сам")
 	flag.Parse()
 
 	courses, err := story.LoadAll(*content)
@@ -31,7 +33,22 @@ func main() {
 		log.Printf("курс %s: сцен %d, слов %d", c.ID, len(c.Scenes), len(c.Words))
 	}
 	log.Printf("API на http://%s", *addr)
-	log.Fatal(newServer(*addr, web.New(courses, st, time.Now)).ListenAndServe())
+	mux := http.NewServeMux()
+	mux.Handle("/", web.New(courses, st, time.Now))
+	mux.Handle("GET /scenes/", pictures(*public))
+	log.Fatal(newServer(*addr, mux).ListenAndServe())
+}
+
+// pictures отдаёт только рисунки: ни списка файлов, ни чего-то ещё из папки.
+func pictures(dir string) http.Handler {
+	files := http.FileServer(http.Dir(dir))
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if !strings.HasSuffix(r.URL.Path, ".svg") {
+			http.NotFound(w, r)
+			return
+		}
+		files.ServeHTTP(w, r)
+	})
 }
 
 // newServer не ждёт вечно: кто шлёт запрос по байту или молчит, того отключаем, иначе такие соединения копятся.

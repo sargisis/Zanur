@@ -154,7 +154,7 @@ func TestSessionLife(t *testing.T) {
 	c.want(401, "GET", "/api/me", "")
 }
 
-// Чужой сайт не может войти или выйти за человека, а на localhost cookie работает без HTTPS.
+// Чужой сайт не может войти или выйти за человека, а на localhost и в домашней сети cookie работает без HTTPS.
 func TestBrowserRules(t *testing.T) {
 	c := newClient(t)
 	send := func(host, site string) *httptest.ResponseRecorder {
@@ -168,7 +168,8 @@ func TestBrowserRules(t *testing.T) {
 	if w := send("example.com", "cross-site"); w.Code != http.StatusForbidden {
 		t.Errorf("чужой сайт: %d", w.Code)
 	}
-	for host, secure := range map[string]bool{"example.com": true, "localhost:5173": false, "127.0.0.1:8080": false} {
+	for host, secure := range map[string]bool{"example.com": true, "localhost:5173": false, "127.0.0.1:8080": false,
+		"192.168.1.5:8080": false, "8.8.8.8:8080": true, "192.168.1.1.example.com": true} {
 		if cookies := send(host, "same-origin").Result().Cookies(); len(cookies) != 1 || cookies[0].Secure != secure {
 			t.Errorf("%s: %+v", host, cookies)
 		}

@@ -10,6 +10,7 @@ import (
 	"net"
 	"net/http"
 	"net/mail"
+	"net/netip"
 	"strings"
 	"sync"
 	"time"
@@ -241,12 +242,14 @@ func setCookie(w http.ResponseWriter, r *http.Request, value string, maxAge int)
 		HttpOnly: true, Secure: !isLocal(r.Host), SameSite: http.SameSiteLaxMode})
 }
 
-// isLocal: на своём компьютере HTTPS нет, во всех остальных местах cookie идёт только по нему.
+// isLocal: на своём компьютере и в домашней сети (телефон ходит на 192.168.x.x) HTTPS нет,
+// во всех остальных местах cookie идёт только по нему.
 func isLocal(host string) bool {
 	if h, _, err := net.SplitHostPort(host); err == nil {
 		host = h
 	}
-	return host == "localhost" || host == "127.0.0.1"
+	ip, err := netip.ParseAddr(host)
+	return host == "localhost" || err == nil && (ip.IsLoopback() || ip.IsPrivate())
 }
 
 // address - откуда пришёл запрос. За прокси здесь будет адрес прокси, это надо учесть при публикации.
