@@ -1,10 +1,10 @@
 import { useState } from 'react'
-import { ScrollView, StyleSheet, Switch, View, useColorScheme } from 'react-native'
+import { ScrollView, StyleSheet, View, useColorScheme } from 'react-native'
 import { SafeAreaView } from 'react-native-safe-area-context'
 import type { Course, User } from './api'
 import { recall, remember } from './memory'
 import { chooseTheme, useColors } from './theme'
-import { Button, Round, Segments, Txt } from './ui'
+import { Button, Round, Segments, Toggle, Txt } from './ui'
 import { useBack } from './useBack'
 
 type Props = { course: Course; user: User; onBack: () => void; onLogout: () => Promise<void>; onDelete: () => void }
@@ -42,13 +42,7 @@ export default function Settings({ course, user, onBack, onLogout, onDelete }: P
         <View style={list}>
           <View style={s.row}>
             <Txt>Тёмное оформление</Txt>
-            <Switch
-              accessibilityLabel="Тёмное оформление"
-              value={dark}
-              onValueChange={(value) => chooseTheme(value ? 'dark' : 'light')}
-              trackColor={{ true: c.accent, false: c.step }}
-              thumbColor={dark ? c.onAccent : '#ffffff'}
-            />
+            <Toggle label="Тёмное оформление" on={dark} onChange={(on) => chooseTheme(on ? 'dark' : 'light')} />
           </View>
         </View>
         {problem !== '' && <Txt color="bad" accessibilityRole="alert">{problem}</Txt>}

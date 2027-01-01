@@ -110,6 +110,23 @@ export function Segments({ names, chosen, onChoose }: SwitchProps) {
   )
 }
 
+// Выключатель из макета. Системный не берём: на новых iPhone он шире своего места и съезжает.
+export function Toggle({ label, on, onChange }: { label: string; on: boolean; onChange: (on: boolean) => void }) {
+  const c = useColors()
+  return (
+    <Pressable
+      accessibilityRole="switch"
+      accessibilityLabel={label}
+      accessibilityState={{ checked: on }}
+      hitSlop={10}
+      onPress={() => onChange(!on)}
+      style={[s.toggle, { backgroundColor: on ? c.accent : c.step, alignItems: on ? 'flex-end' : 'flex-start' }]}
+    >
+      <View style={[s.knob, { backgroundColor: on ? c.onAccent : '#ffffff' }]} />
+    </Pressable>
+  )
+}
+
 // Пустой экран нужного цвета: данные приходят быстро, и заставка бы только мигала.
 export function Loading() {
   const c = useColors()
@@ -133,6 +150,8 @@ const s = StyleSheet.create({
   steps: { flex: 1, flexDirection: 'row', gap: 5 },
   step: { flex: 1, height: 5, borderRadius: 3 },
   solid: { height: 5, borderRadius: 3 },
+  toggle: { width: 50, height: 30, padding: 3, justifyContent: 'center', borderRadius: 15 },
+  knob: { width: 24, height: 24, borderRadius: 12 },
   segments: { flexDirection: 'row', padding: 4, borderRadius: 14 },
   segment: { flex: 1, minHeight: 40, alignItems: 'center', justifyContent: 'center', borderRadius: 11 },
 })
