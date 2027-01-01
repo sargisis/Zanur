@@ -1,8 +1,29 @@
 import Constants from 'expo-constants'
 // Типы общие с сайтом: в приложение попадают только они, сам код сайта сюда не тянется.
-import type { Checked, Course, Home, Review, Scene, User } from '../../frontend/src/api'
+import type * as Site from '../../frontend/src/api'
 
-export type { Checked, Course, Home, HomeScene, LineCard, Review, Scene, User } from '../../frontend/src/api'
+export type { Course, LineCard, Review, Scene } from '../../frontend/src/api'
+
+// Эти поля сервер присылает и сайту, но пользуется ими только телефон.
+export type User = Site.User & { since: number } // когда завёл аккаунт, секунды Unix
+export type HomeScene = Site.HomeScene & { image?: string; chapter: number }
+export type Home = Omit<Site.Home, 'scenes'> & { scenes: HomeScene[]; next: string[]; name?: string } // next - переводы слов на сегодня
+export type Checked = Site.Checked & { due?: number } // когда вернётся карточка
+export type KnownWord = {
+  text: string
+  translation: string
+  scene: string
+  title: string
+  image: string
+  speaker: string
+  phrase: string
+  trap?: string
+  due: number
+  hard: boolean
+}
+type Course = Site.Course
+type Scene = Site.Scene
+type Review = Site.Review
 
 // Приложение пришло на телефон с компьютера, значит и сервер там же, на порту 8080.
 // Другой адрес можно задать так: EXPO_PUBLIC_API=http://192.168.1.5:8080
@@ -42,6 +63,9 @@ async function request<T>(path: string, body?: object): Promise<T> {
 }
 
 export const login = (email: string, password: string) => request<User>('/login', { email, password })
+export const register = (email: string, password: string) => request<User>('/register', { email, password })
+// Почту сервер знает сам, нужен только пароль.
+export const deleteAccount = (password: string) => request<object>('/account/delete', { password })
 export const logout = () => request<object>('/logout', {})
 
 // Без user человек ещё не вошёл, это не ошибка.
@@ -73,22 +97,26 @@ export const getCourses = () => lesson<Course[]>('')
 export const getHome = (course: string) => lesson<Home>(`/${course}/home`)
 export const getScene = (course: string, id: string) => lesson<Scene>(`/${course}/scenes/${id}`)
 export const restartScene = (course: string, id: string) => lesson<object>(`/${course}/scenes/${id}/restart`, {})
+export const getWords = (course: string) => lesson<KnownWord[]>(`/${course}/words`)
 export const getReview = (course: string) => lesson<Review>(`/${course}/review`)
 
 // base - "/scenes/s0", "/review" или "/review/lines": отвечают везде одинаково.
 export const sendAnswer = (course: string, base: string, item: string, text: string) =>
   lesson<Checked>(`/${course}${base}/answer`, { item, text })
 export const reveal = (course: string, base: string, item: string) =>
-  lesson<{ answer: string }>(`/${course}${base}/reveal`, { item })
+  lesson<{ answer: string; due?: number }>(`/${course}${base}/reveal`, { item })
+
+// Адрес готовой картинки курса: фото на паспорт и лица персонажей.
+export const fileUrl = (course: string, file: string) => `${server}/scenes/${course}/${file}`
 
 // Рисунок текстом. Скачанный держим в памяти: он нужен на каждой реплике. Не загрузился - пустая строка.
 const pictures = new Map<string, string>()
 export async function getPicture(course: string, file: string) {
-  const path = `/scenes/${course}/${file}.svg`
+  const path = fileUrl(course, file + '.svg')
   const known = pictures.get(path)
   if (known) return known
   try {
-    const res = await fetch(server + path)
+    const res = await fetch(path)
     const text = await res.text()
     if (!res.ok || !text.startsWith('<svg')) return ''
     pictures.set(path, text)

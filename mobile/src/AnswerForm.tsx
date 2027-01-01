@@ -1,14 +1,17 @@
 import { useRef, useState } from 'react'
 import { Keyboard, Pressable, StyleSheet, TextInput, View, type TextInputInstance } from 'react-native'
 import { reveal, sendAnswer, type Checked, type Course } from './api'
+import { recall, remember } from './memory'
 import { font, useColors } from './theme'
 import { Button, Card, Txt } from './ui'
+import { when } from './words'
 
 // Чем кончилась карточка повторения, для итога в конце.
 export type Outcome = {
   answer: string
   result: 'remembered' | 'hard' | 'tomorrow' // tomorrow - без подсказки открыл ответ, это не ошибка
   hint?: string // объяснение ловушки, если в неё попал
+  due?: number // когда вернётся
 }
 
 type Props = {
@@ -23,21 +26,19 @@ type Props = {
   onNext: (outcome: Outcome) => Promise<void> // заканчивается, когда следующая карточка загружена
 }
 
-// Выбор «Написать самому» помним, пока приложение открыто.
-let writingLast = false
-
 // Ответ, разбор ошибки и переход дальше. Общее для сцены и повторения. Порядок тот же, что в AnswerForm.tsx на сайте.
 // Для новой реплики компонент создаётся заново (key в родителе), поэтому всё само очищается.
 export default function AnswerForm({ course, base, item, tiles, home, free, failed = false, onChecked, onNext }: Props) {
   const c = useColors()
   const [typed, setTyped] = useState('')
   const [picked, setPicked] = useState<number[]>([]) // номера плиток по порядку: слова могут повторяться
-  const [writing, setWriting] = useState(writingLast)
+  const [writing, setWriting] = useState(() => recall('writing') === 'yes') // выбор помним и для следующих реплик
   const [checked, setChecked] = useState<Checked>()
   const [fixing, setFixing] = useState(false) // разбор ошибки прочитан, человек меняет ответ
   const [hard, setHard] = useState(failed) // ошибался на этой карточке
   const [hint, setHint] = useState<string>()
   const [sent, setSent] = useState('') // последний проверенный ответ
+  const [due, setDue] = useState<number>() // когда вернётся карточка повторения
   const [shown, setShown] = useState('') // ответ после «Показать ответ»
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
@@ -63,7 +64,7 @@ export default function AnswerForm({ course, base, item, tiles, home, free, fail
   }
 
   // Сервер считает так же: опечатка не ошибка, а неузнанный ответ без подсказки мог быть верным.
-  function remember({ verdict, hint }: Checked) {
+  function note({ verdict, hint }: Checked) {
     if (verdict === 'foreign' || verdict === 'trap' || (verdict === 'wrong' && !free)) setHard(true)
     if (hint) setHint(hint)
   }
@@ -71,7 +72,7 @@ export default function AnswerForm({ course, base, item, tiles, home, free, fail
   function next() {
     const answer = shown || checked?.answer || ''
     const outcome: Outcome =
-      hard || (shown && !free) ? { answer, result: 'hard', hint } : { answer, result: shown ? 'tomorrow' : 'remembered' }
+      hard || (shown && !free) ? { answer, result: 'hard', hint, due } : { answer, result: shown ? 'tomorrow' : 'remembered', due }
     send(() => onNext(outcome)) // через send, чтобы второе нажатие не засчитало карточку дважды
   }
 
@@ -82,7 +83,8 @@ export default function AnswerForm({ course, base, item, tiles, home, free, fail
     send(async () => {
       const result = await sendAnswer(course.id, base, item, text)
       setChecked(result)
-      remember(result)
+      setDue(result.due)
+      note(result)
       setFixing(false)
       setSent(text)
       onChecked?.(result)
@@ -114,7 +116,7 @@ export default function AnswerForm({ course, base, item, tiles, home, free, fail
   }
 
   function switchMode() {
-    writingLast = !writing
+    remember('writing', writing ? 'no' : 'yes')
     setWriting(!writing)
     setChecked(undefined)
     setFixing(false)
@@ -127,8 +129,9 @@ export default function AnswerForm({ course, base, item, tiles, home, free, fail
       <View style={s.form}>
         <Card tone={shown ? 'accent' : 'good'}>
           <Txt kind="bold" color={shown ? 'ink' : 'good'}>{shown ? 'Правильный ответ' : 'Верно'}</Txt>
-          <Txt kind="npc">{shown || checked?.answer}</Txt>
+          <Txt kind="heading" color={shown ? 'ink' : 'good'}>{shown || checked?.answer}</Txt>
         </Card>
+        {due && <Txt kind="small" color="muted">Вернётся {when(due)}</Txt>}
         {!shown && <SayAloud sound={checked?.sound} />}
         {error !== '' && <Txt color="bad">{error}</Txt>}
         <View style={s.actions}>{go}</View>
@@ -212,7 +215,11 @@ export default function AnswerForm({ course, base, item, tiles, home, free, fail
             disabled={busy}
             onPress={() => {
               Keyboard.dismiss()
-              send(async () => setShown((await reveal(course.id, base, item)).answer))
+              send(async () => {
+                const open = await reveal(course.id, base, item)
+                setDue(open.due)
+                setShown(open.answer)
+              })
             }}
           />
           {tiles && <Button kind="link" title={writing ? 'Собрать из слов' : 'Написать самому'} onPress={switchMode} />}
@@ -256,7 +263,7 @@ function Mistake({ checked, home, free }: { checked: Checked; home?: boolean; fr
   if (verdict === 'foreign' || verdict === 'trap') {
     return (
       <Card tone="bad">
-        <Txt kind="title" color="bad">{home ? 'Дома так не говорят' : 'Легенда трещит'}</Txt>
+        <Txt kind="heading" color="bad">{home ? 'Дома так не говорят' : 'Легенда трещит'}</Txt>
         <Txt>{verdict === 'foreign' && !home && `Тебя выдало слово «${word}». `}{hint}</Txt>
       </Card>
     )
@@ -264,14 +271,14 @@ function Mistake({ checked, home, free }: { checked: Checked; home?: boolean; fr
   if (free && verdict === 'wrong') {
     return (
       <Card tone="accent">
-        <Txt kind="title">Не узнаю этот ответ</Txt>
+        <Txt kind="heading">Не узнаю этот ответ</Txt>
         <Txt>Может быть, так тоже можно сказать. Попробуй иначе или посмотри наш вариант.</Txt>
       </Card>
     )
   }
   return (
     <Card tone="accent">
-      <Txt kind="title">{verdict === 'typo' ? 'Почти' : 'Пока не то'}</Txt>
+      <Txt kind="heading">{verdict === 'typo' ? 'Почти' : 'Пока не то'}</Txt>
       <Txt>
         {verdict === 'typo' ? `Проверь буквы в слове «${word}».` : 'Сверься с заданием и попробуй сказать иначе или посмотри ответ.'}
       </Txt>

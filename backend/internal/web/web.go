@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"log"
+	"maps"
 	"math/rand/v2"
 	"net/http"
 	"slices"
@@ -58,6 +59,7 @@ func New(courses []*story.Course, st *store.Store, now func() time.Time) http.Ha
 	mux.HandleFunc("POST "+c+"/scenes/{id}/answer", s.course((*lesson).sceneAnswer))
 	mux.HandleFunc("POST "+c+"/scenes/{id}/reveal", s.course((*lesson).sceneReveal))
 	mux.HandleFunc("POST "+c+"/scenes/{id}/restart", s.course((*lesson).sceneRestart))
+	mux.HandleFunc("GET "+c+"/words", s.course((*lesson).words))
 	mux.HandleFunc("GET "+c+"/review", s.course((*lesson).review))
 	mux.HandleFunc("POST "+c+"/review/answer", s.course((*lesson).reviewAnswer))
 	mux.HandleFunc("POST "+c+"/review/reveal", s.course((*lesson).reviewReveal))
@@ -138,6 +140,8 @@ type homeScene struct {
 	ID       string       `json:"id"`
 	Title    string       `json:"title"`
 	Teaser   string       `json:"teaser"`
+	Image    string       `json:"image,omitempty"` // только у открытой: рисунок тоже подсказка
+	Chapter  int          `json:"chapter"`         // номер главы, с 1
 	Map      *story.Point `json:"map,omitempty"`
 	Line     int          `json:"line"` // номер текущей реплики, с 1
 	Total    int          `json:"total"`
@@ -158,11 +162,13 @@ type homeView struct {
 	Chapters []homeStop  `json:"chapters"`
 	Scenes   []homeScene `json:"scenes"`
 	Due      int         `json:"due"`
-	Words    int         `json:"words"` // сколько слов курса уже в повторении
+	Words    int         `json:"words"`          // сколько слов курса уже в повторении
+	Next     []string    `json:"next"`           // переводы первых слов, которые пора повторить. Само слово выдало бы ответ
+	Name     string      `json:"name,omitempty"` // настоящее имя, если его уже назвали
 }
 
 func (s *lesson) home(c *story.Course, _ *http.Request) (any, error) {
-	v := homeView{Soon: []homeStop{}, Chapters: []homeStop{}}
+	v := homeView{Soon: []homeStop{}, Chapters: []homeStop{}, Next: []string{}}
 	reached, passed := 0, true // до какой главы дошли и пройдено ли всё, что есть
 	for _, sc := range c.Scenes {
 		p, err := s.store.Progress(c.ID, sc.ID)
@@ -173,12 +179,20 @@ func (s *lesson) home(c *story.Course, _ *http.Request) (any, error) {
 		if err != nil {
 			return nil, err
 		}
-		v.Scenes = append(v.Scenes, homeScene{ID: sc.ID, Title: sc.Title, Teaser: sc.Teaser, Map: sc.Map,
+		v.Scenes = append(v.Scenes, homeScene{ID: sc.ID, Title: sc.Title, Teaser: sc.Teaser, Map: sc.Map, Chapter: c.Chapter(sc.ID) + 1,
 			Line: current(sc, p) + 1, Total: len(sc.Lines), Open: open, Started: p.Line != "", Finished: p.Finished})
 		if open {
+			v.Scenes[len(v.Scenes)-1].Image = sc.Image
 			reached = max(reached, c.Chapter(sc.ID))
 		}
 		passed = passed && p.Finished
+		if p.Finished {
+			name, err := s.ownName(c, sc)
+			if err != nil {
+				return nil, err
+			}
+			v.Name = max(v.Name, name)
+		}
 	}
 	if passed && len(c.Soon) > 0 {
 		reached = max(reached, c.Chapter(c.Soon[0].ID))
@@ -214,6 +228,9 @@ func (s *lesson) home(c *story.Course, _ *http.Request) (any, error) {
 		return nil, err
 	}
 	v.Due = len(words) + len(lines)
+	for _, card := range words[:min(3, len(words))] {
+		v.Next = append(v.Next, c.Words[card.Word].Translation)
+	}
 	known, err := s.store.Known(c.ID)
 	for word := range known {
 		if _, ok := c.Words[word]; ok { // слово могли убрать из курса
@@ -221,6 +238,17 @@ func (s *lesson) home(c *story.Course, _ *http.Request) (any, error) {
 		}
 	}
 	return v, err
+}
+
+// ownName - настоящее имя, которое человек назвал в этой сцене. Пусто - в сцене имя не спрашивают.
+func (s *lesson) ownName(c *story.Course, sc *story.Scene) (string, error) {
+	for _, l := range sc.Lines {
+		if l.Name {
+			text, err := s.store.LastCorrect(c.ID, l.ID)
+			return l.NameIn(text), err
+		}
+	}
+	return "", nil
 }
 
 // current - индекс текущей реплики. Если её убрали из контента, начинаем сцену сначала.
@@ -284,15 +312,8 @@ func (s *lesson) scene(c *story.Course, r *http.Request) (any, error) {
 		if p.Believed() {
 			v.Believed = &sc.Believed
 		}
-		for _, l := range sc.Lines {
-			if !l.Name {
-				continue
-			}
-			text, err := s.store.LastCorrect(c.ID, l.ID)
-			if err != nil {
-				return nil, err
-			}
-			v.Name = l.NameIn(text)
+		if v.Name, err = s.ownName(c, sc); err != nil {
+			return nil, err
 		}
 		if i := slices.Index(c.Scenes, sc) + 1; i < len(c.Scenes) {
 			v.Next = &nextScene{c.Scenes[i].ID, c.Scenes[i].Title}
@@ -376,6 +397,7 @@ type answerView struct {
 	check.Result
 	Answer string     `json:"answer,omitempty"` // только после верного ответа или «Показать ответ»
 	Sound  *soundView `json:"sound,omitempty"`  // только после верного ответа: подсказка выдаёт слово
+	Due    int64      `json:"due,omitempty"`    // в повторении после верного ответа: когда вернётся, секунды Unix
 }
 
 type soundView struct {
@@ -624,6 +646,9 @@ func (s *lesson) lineAnswer(c *story.Course, r *http.Request) (any, error) {
 		return nil, err
 	}
 	card.Line = card.Answered(v.Verdict, s.now())
+	if v.Verdict == check.Correct {
+		v.Due = card.FSRS.Due.Unix()
+	}
 	return v, s.store.SaveLine(c.ID, card)
 }
 
@@ -640,7 +665,7 @@ func (s *lesson) lineReveal(c *story.Course, r *http.Request) (any, error) {
 		return nil, err
 	}
 	card.Line = card.Revealed(s.now())
-	return map[string]string{"answer": l.Accept[0]}, s.store.SaveLine(c.ID, card)
+	return answerView{Answer: l.Accept[0], Due: card.FSRS.Due.Unix()}, s.store.SaveLine(c.ID, card)
 }
 
 // newCardView напоминает, где слово встретилось. Реплику с самим ответом внутри не показываем.
@@ -648,23 +673,72 @@ func newCardView(c *story.Course, card store.Card) *cardView {
 	key := card.Word
 	w := c.Words[key]
 	v := &cardView{Word: key, Translation: w.Translation, Failed: card.Failed}
-	for _, sc := range c.Scenes {
-		for _, l := range sc.Lines {
-			if !slices.Contains(l.Words, key) {
-				continue
-			}
-			v.Scene, v.Image, v.Speaker = sc.Title, sc.Image, l.Speaker
-			npc := " " + strings.Join(check.Words(l.NPC), " ") + " "
-			leaks := slices.ContainsFunc(w.Accept(), func(a string) bool {
-				return strings.Contains(npc, " "+strings.Join(check.Words(a), " ")+" ")
-			})
-			if !leaks {
-				v.NPC = l.NPC
-			}
-			return v
-		}
+	sc, l := firstUse(c, key)
+	if l == nil {
+		return v
+	}
+	v.Scene, v.Image, v.Speaker = sc.Title, sc.Image, l.Speaker
+	npc := " " + strings.Join(check.Words(l.NPC), " ") + " "
+	leaks := slices.ContainsFunc(w.Accept(), func(a string) bool {
+		return strings.Contains(npc, " "+strings.Join(check.Words(a), " ")+" ")
+	})
+	if !leaks {
+		v.NPC = l.NPC
 	}
 	return v
+}
+
+// firstUse - первая реплика истории с этим словом.
+func firstUse(c *story.Course, word string) (*story.Scene, *story.Line) {
+	for _, sc := range c.Scenes {
+		for i := range sc.Lines {
+			if slices.Contains(sc.Lines[i].Words, word) {
+				return sc, &sc.Lines[i]
+			}
+		}
+	}
+	return nil, nil
+}
+
+// wordView - слово в списке «Слова». Ответы здесь видны: это словарь того, что человек уже встретил.
+type wordView struct {
+	Text        string `json:"text"`
+	Translation string `json:"translation"`
+	Scene       string `json:"scene"` // id сцены, где слово встретилось
+	Title       string `json:"title"`
+	Image       string `json:"image"`
+	Speaker     string `json:"speaker"`
+	Phrase      string `json:"phrase"` // ответ с этим словом
+	Trap        string `json:"trap,omitempty"`
+	Due         int64  `json:"due"`  // когда вернётся, секунды Unix
+	Hard        bool   `json:"hard"` // забывал при повторении
+}
+
+func (s *lesson) words(c *story.Course, _ *http.Request) (any, error) {
+	cards, err := s.store.Cards(c.ID)
+	if err != nil {
+		return nil, err
+	}
+	views := []wordView{}
+	for _, card := range cards {
+		w, ok := c.Words[card.Word]
+		sc, l := firstUse(c, card.Word)
+		if !ok || l == nil { // слово могли убрать из курса
+			continue
+		}
+		v := wordView{Text: w.Text, Translation: w.Translation, Scene: sc.ID, Title: sc.Title, Image: sc.Image,
+			Speaker: l.Speaker, Phrase: l.Accept[0], Due: card.FSRS.Due.Unix(), Hard: card.Failed || forgotten(card.FSRS)}
+		if len(w.Traps) > 0 {
+			v.Trap = w.Traps[slices.Min(slices.Collect(maps.Keys(w.Traps)))]
+		}
+		views = append(views, v)
+	}
+	return views, nil
+}
+
+// forgotten: последний раз слово не вспомнили. Вспомнил с первой попытки - оно больше не трудное.
+func forgotten(card review.Card) bool {
+	return card.Reps > 0 && card.ScheduledDays <= 1
 }
 
 func (s *lesson) dueCard(c *story.Course, word string) (store.Card, error) {
@@ -697,7 +771,7 @@ func (s *lesson) reviewAnswer(c *story.Course, r *http.Request) (any, error) {
 	switch v.Verdict {
 	case check.Correct:
 		v.Answer = w.Text
-		err = s.grade(c, card, !card.Failed)
+		v.Due, err = s.grade(c, card, !card.Failed)
 	case check.Typo:
 		// Слово вспомнил, просто промахнулся по клавише.
 	default:
@@ -719,13 +793,15 @@ func (s *lesson) reviewReveal(c *story.Course, r *http.Request) (any, error) {
 	if err := s.log(c, "review", card.Word, "", "revealed"); err != nil {
 		return nil, err
 	}
-	return map[string]string{"answer": c.Words[card.Word].Text}, s.grade(c, card, false)
+	due, err := s.grade(c, card, false)
+	return answerView{Answer: c.Words[card.Word].Text, Due: due}, err
 }
 
-func (s *lesson) grade(c *story.Course, card store.Card, remembered bool) error {
+// grade переносит слово и говорит, когда оно вернётся.
+func (s *lesson) grade(c *story.Course, card store.Card, remembered bool) (int64, error) {
 	card.FSRS = review.Grade(card.FSRS, remembered, s.now())
 	card.Failed = false
-	return s.store.SaveCard(c.ID, card)
+	return card.FSRS.Due.Unix(), s.store.SaveCard(c.ID, card)
 }
 
 func (s *lesson) log(c *story.Course, kind, item, text, verdict string) error {

@@ -43,7 +43,7 @@ func main() {
 func pictures(dir string) http.Handler {
 	files := http.FileServer(http.Dir(dir))
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if !strings.HasSuffix(r.URL.Path, ".svg") {
+		if !strings.HasSuffix(r.URL.Path, ".svg") && !strings.HasSuffix(r.URL.Path, ".png") {
 			http.NotFound(w, r)
 			return
 		}

@@ -58,7 +58,10 @@ type credentials struct {
 
 type userView struct {
 	Email string `json:"email"`
+	Since int64  `json:"since"` // когда завёл аккаунт, секунды Unix: эта дата стоит в паспорте
 }
+
+func newUserView(u store.User) userView { return userView{u.Email, u.Created.Unix()} }
 
 func readCredentials(r *http.Request) (credentials, error) {
 	var c credentials
@@ -104,7 +107,7 @@ func (s *server) register(w http.ResponseWriter, r *http.Request) (any, error) {
 	if err != nil {
 		return nil, err
 	}
-	return userView{u.Email}, s.startSession(w, r, u)
+	return newUserView(u), s.startSession(w, r, u)
 }
 
 func (s *server) login(w http.ResponseWriter, r *http.Request) (any, error) {
@@ -133,7 +136,7 @@ func (s *server) login(w http.ResponseWriter, r *http.Request) (any, error) {
 		return nil, err
 	}
 	s.limit.forget("email " + c.Email)
-	return userView{u.Email}, s.startSession(w, r, u)
+	return newUserView(u), s.startSession(w, r, u)
 }
 
 // deleteAccount просит пароль ещё раз: за открытым компьютером может сидеть кто-то другой.
@@ -196,7 +199,7 @@ func (s *server) logout(w http.ResponseWriter, r *http.Request) (any, error) {
 
 func (s *server) me(w http.ResponseWriter, r *http.Request) (any, error) {
 	u, err := s.user(w, r)
-	return userView{u.Email}, err
+	return newUserView(u), err
 }
 
 func (s *server) startSession(w http.ResponseWriter, r *http.Request, u store.User) error {
